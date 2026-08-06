@@ -1,0 +1,286 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:rxdart/rxdart.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
+
+import '../models/video.dart';
+
+/// A media item representing a YouTube video.
+///
+/// The [id] is the YouTube video id. The base audio source is decoupled:
+/// the handler resolves the actual stream URL at play time, because YouTube
+/// URLs expire after a few hours and we don't want stale entries in a long
+/// queue.
+class YtMediaItem extends MediaItem {
+  const YtMediaItem({
+    required super.id,
+    required super.title,
+    required super.artist,
+    required super.artUri,
+    required this.video,
+    super.duration,
+  });
+
+  final Video video;
+}
+
+/// The bridge between just_audio and the system media controls. Lives for the
+/// whole app lifetime, owned by Riverpod.
+class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
+  final AudioPlayer _player = AudioPlayer();
+  yt.YoutubeExplode _yt = yt.YoutubeExplode();
+  bool _ytDisposed = false;
+  bool _recovering = false;
+
+  /// Currently-played item index in [queue].
+  int _currentIndex = -1;
+
+  /// Mutex so concurrent skip/play/seek requests don't double-load just_audio.
+  Future<void> _operation = Future.value();
+
+  /// Stream URL cache, TTL-aware (YouTube URL TTL ≈ 6h, we evict after 5h).
+  static const _cacheTtl = Duration(hours: 5);
+  final Map<String, ({Uri url, DateTime fetchedAt})> _resolvedUrls = {};
+
+  final BehaviorSubject<Duration> _position =
+      BehaviorSubject.seeded(Duration.zero);
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  YoutifyAudioHandler() {
+    _wirePlaybackEvents();
+    _wireCompletions();
+    _wireDurationUpdates();
+  }
+
+  /// Reactive current position. Updates while playing.
+  Stream<Duration> get positionStream => _position.stream;
+
+  // ---------------------------------------------------------------- wiring
+  void _wirePlaybackEvents() {
+    _subs.add(
+      _player.playbackEventStream.listen(_broadcastState),
+    );
+  }
+
+  void _wireCompletions() {
+    _subs.add(_player.processingStateStream.listen((state) {
+      // Direct call into the internal guard to avoid double-queuing via the
+      // public skipToNext() (which itself enqueues).
+      if (state == ProcessingState.completed && _currentIndex >= 0) {
+        _enqueue(() => _skipToQueueItemInternal(_currentIndex + 1));
+      }
+    }));
+  }
+
+  void _wireDurationUpdates() {
+    _subs.add(_player.durationStream.listen((dur) {
+      if (dur == null) return;
+      final m = mediaItem.value;
+      // Re-emit a YtMediaItem we own — never blindly cast the result of
+      // MediaItem.copyWith() (it can return a plain MediaItem losing
+      // our custom [video] field).
+      if (m is YtMediaItem && m.duration != dur && dur > Duration.zero) {
+        mediaItem.add(YtMediaItem(
+          id: m.id,
+          title: m.title,
+          artist: m.artist ?? '',
+          artUri: m.artUri,
+          video: m.video,
+          duration: dur,
+        ));
+      }
+    }));
+  }
+
+  void _broadcastState(PlaybackEvent event) {
+    final playing = _player.playing;
+    playbackState.add(playbackState.value.copyWith(
+      controls: [
+        MediaControl.skipToPrevious,
+        if (playing) MediaControl.pause else MediaControl.play,
+        MediaControl.stop,
+        MediaControl.skipToNext,
+      ],
+      systemActions: const {
+        MediaAction.seek,
+        MediaAction.seekForward,
+        MediaAction.seekBackward,
+      },
+      androidCompactActionIndices: const [0, 1, 3],
+      processingState: _mapProcessingState(_player.processingState),
+      playing: playing,
+      updatePosition: _player.position,
+      bufferedPosition: _player.bufferedPosition,
+      speed: _player.speed,
+      queueIndex: event.currentIndex ?? _currentIndex,
+    ));
+  }
+
+  AudioProcessingState _mapProcessingState(ProcessingState s) {
+    switch (s) {
+      case ProcessingState.idle:
+        return AudioProcessingState.idle;
+      case ProcessingState.loading:
+        return AudioProcessingState.loading;
+      case ProcessingState.buffering:
+        return AudioProcessingState.buffering;
+      case ProcessingState.ready:
+        return AudioProcessingState.ready;
+      case ProcessingState.completed:
+        return AudioProcessingState.completed;
+    }
+  }
+
+  /// Serialises every action on just_audio to one queue slot.
+  Future<T> _enqueue<T>(Future<T> Function() task) {
+    final completer = Completer<T>();
+    final next = _operation.then((_) async {
+      try {
+        completer.complete(await task());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    _operation = next.catchError((_) {});
+    return completer.future;
+  }
+
+  // ----------------------------------------------------------- public API
+
+  /// Replace queue and start playing the track at [startIndex].
+  Future<void> setQueue(
+    List<YtMediaItem> items, {
+    int startIndex = 0,
+  }) =>
+      _enqueue(() async {
+        if (items.isEmpty) return;
+        queue.add(items);
+        await _skipToQueueItemInternal(
+          startIndex.clamp(0, items.length - 1),
+        );
+      });
+
+  @override
+  Future<void> play() => _enqueue(() => _player.play());
+
+  @override
+  Future<void> pause() => _enqueue(() => _player.pause());
+
+  @override
+  Future<void> stop() => _enqueue(() async {
+        await _player.stop();
+        await super.stop();
+      });
+
+  @override
+  Future<void> seek(Duration position) => _enqueue(() async {
+        await _player.seek(position);
+        _position.add(position);
+      });
+
+  @override
+  Future<void> setSpeed(double speed) => _enqueue(() async {
+        await _player.setSpeed(speed);
+        _broadcastState(_player.playbackEvent);
+      });
+
+  @override
+  Future<void> skipToQueueItem(int index) =>
+      _enqueue(() => _skipToQueueItemInternal(index));
+
+  Future<void> _skipToQueueItemInternal(int index) async {
+    final q = queue.value;
+    if (q.isEmpty || index < 0 || index >= q.length) {
+      _currentIndex = -1;
+      mediaItem.add(null);
+      await _player.stop();
+      return;
+    }
+    _currentIndex = index;
+    final item = q[index] as YtMediaItem;
+    mediaItem.add(item);
+
+    // Surface an immediate "loading" notification.
+    playbackState.add(playbackState.value.copyWith(
+      processingState: AudioProcessingState.loading,
+      playing: false,
+    ));
+
+    try {
+      final uri = await _resolveUrl(item.id);
+      await _player.setAudioSource(AudioSource.uri(uri));
+      await _player.play();
+    } catch (_) {
+      // On any failure (expired URL, throttle, blocked region) advance to the
+      // next track so the queue keeps flowing.
+      if (index + 1 < q.length) {
+        await _skipToQueueItemInternal(index + 1);
+      } else {
+        await stop();
+      }
+    }
+  }
+
+  @override
+  Future<void> skipToNext() =>
+      _enqueue(() => _skipToQueueItemInternal(_currentIndex + 1));
+
+  @override
+  Future<void> skipToPrevious() {
+    // If we're >3s into the track -> restart current, else previous.
+    if (_player.position > const Duration(seconds: 3)) {
+      return _enqueue(() => _player.seek(Duration.zero));
+    }
+    return _enqueue(() => _skipToQueueItemInternal(_currentIndex - 1));
+  }
+
+  Future<Uri> _resolveUrl(String youtubeId) async {
+    final cached = _resolvedUrls[youtubeId];
+    if (cached != null &&
+        DateTime.now().difference(cached.fetchedAt) < _cacheTtl) {
+      return cached.url;
+    }
+    await _recoverYtIfNeeded();
+    final manifest = await _yt.videos.streamsClient.getManifest(youtubeId);
+    final streamInfo = manifest.audioOnly.withHighestBitrate();
+    final uri = streamInfo.url;
+    _resolvedUrls[youtubeId] = (url: uri, fetchedAt: DateTime.now());
+    return uri;
+  }
+
+  /// Race-safe recreation of [YoutubeExplode] after a dispose() calls.
+  Future<void> _recoverYtIfNeeded() async {
+    if (!_ytDisposed || _recovering) return;
+    _recovering = true;
+    try {
+      _yt = yt.YoutubeExplode();
+      _ytDisposed = false;
+    } finally {
+      _recovering = false;
+    }
+  }
+
+  String? get currentYoutubeId {
+    final m = mediaItem.value;
+    return m is YtMediaItem ? m.id : null;
+  }
+
+  /// Cleans up streams and disposes resources. Safe to call repeatedly.
+  Future<void> dispose() async {
+    _ytDisposed = true;
+    try {
+      _yt.close();
+    } catch (_) {/* already closed */}
+    _resolvedUrls.clear();
+    for (final s in _subs) {
+      try {
+        await s.cancel();
+      } catch (_) {/* already cancelled */}
+    }
+    _subs.clear();
+    await _position.close();
+    await _player.dispose();
+  }
+}
