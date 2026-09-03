@@ -195,20 +195,24 @@ class SupabaseService {
     required String videoId,
     required double position,
     required double duration,
+    bool touchLastPlayed = false,
   }) async {
     final user = _client.auth.currentUser;
     if (user == null) return;
-    await _client.from('user_videos').upsert(
-      {
-        'user_id': user.id,
-        'video_id': videoId,
-        'progress_position': position,
-        'progress_duration': duration,
-        'last_played': DateTime.now().toIso8601String(),
-        'completed': position >= duration - 5 && duration > 0,
-      },
-      onConflict: 'user_id,video_id',
-    );
+    final fields = <String, dynamic>{
+      'user_id': user.id,
+      'video_id': videoId,
+      'progress_position': position,
+      'progress_duration': duration,
+      'completed': position >= duration - 5 && duration > 0,
+    };
+    // Only bump last_played when a track actually starts, not on every
+    // throttled progress tick (which would reorder the library via the
+    // updated_at trigger on user_videos).
+    if (touchLastPlayed) {
+      fields['last_played'] = DateTime.now().toIso8601String();
+    }
+    await _client.from('user_videos').upsert(fields, onConflict: 'user_id,video_id');
   }
 
   // ----------------------------------------------------------- playlists
@@ -284,6 +288,24 @@ class SupabaseService {
         .delete()
         .eq('playlist_id', playlistId)
         .eq('video_id', videoId);
+  }
+
+  // ------------------------------------------------------------ feedback
+
+  /// Stores a user-submitted feedback row (read by the owner, not by the app).
+  Future<void> submitFeedback({
+    required String message,
+    String name = '',
+    String email = '',
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('Not authenticated');
+    await _client.from('feedback').insert({
+      'user_id': user.id,
+      if (name.isNotEmpty) 'name': name,
+      if (email.isNotEmpty) 'email': email,
+      'message': message,
+    });
   }
 
   // ---------------------------------------------- subscription / plans

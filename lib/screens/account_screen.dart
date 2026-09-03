@@ -6,6 +6,8 @@ import '../models/app_user.dart';
 import '../models/subscription_plan.dart';
 import '../providers/auth_provider.dart';
 import '../providers/subscription_provider.dart';
+import '../providers/supabase_provider.dart';
+import '../services/stripe_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_gradients.dart';
 import '../widgets/gradient_button.dart';
@@ -46,6 +48,146 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (ok == true && mounted) {
       await ref.read(currentUserProvider.notifier).signOut();
     }
+  }
+
+  Future<void> _openFeedback() async {
+    final nameController = TextEditingController();
+    final emailController = TextEditingController();
+    final messageController = TextEditingController();
+    var sending = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.carbon,
+          title: const Text(
+            'Invia Feedback',
+            style: TextStyle(color: AppColors.white),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: InputDecoration(
+                    labelText: 'Nome (opzionale)',
+                    labelStyle:
+                        const TextStyle(color: AppColors.lavenderWhite),
+                    filled: true,
+                    fillColor: AppColors.carbonLight,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  style: const TextStyle(color: AppColors.white),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: emailController,
+                  decoration: InputDecoration(
+                    labelText: 'Email (opzionale)',
+                    labelStyle:
+                        const TextStyle(color: AppColors.lavenderWhite),
+                    filled: true,
+                    fillColor: AppColors.carbonLight,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  style: const TextStyle(color: AppColors.white),
+                  keyboardType: TextInputType.emailAddress,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: messageController,
+                  decoration: InputDecoration(
+                    labelText: 'Messaggio',
+                    labelStyle:
+                        const TextStyle(color: AppColors.lavenderWhite),
+                    filled: true,
+                    fillColor: AppColors.carbonLight,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  style: const TextStyle(color: AppColors.white),
+                  maxLines: 4,
+                  minLines: 3,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(ctx),
+              child: const Text(
+                'Annulla',
+                style: TextStyle(color: AppColors.lavenderWhite),
+              ),
+            ),
+            GradientButton(
+              label: sending ? 'Invio…' : 'Invia',
+              loading: sending,
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final message = messageController.text.trim();
+                      if (message.isEmpty) return;
+                      final email = emailController.text.trim();
+                      if (email.isNotEmpty && !email.contains('@')) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Inserisci una email valida.'),
+                            backgroundColor: AppColors.errorPink,
+                          ),
+                        );
+                        return;
+                      }
+                      setDialogState(() => sending = true);
+                      try {
+                        await ref
+                            .read(supabaseServiceProvider)
+                            .submitFeedback(
+                              message: message,
+                              name: nameController.text.trim(),
+                              email: email,
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Feedback inviato! Grazie.'),
+                              backgroundColor: AppColors.purple400,
+                            ),
+                          );
+                        }
+                      } catch (_) {
+                        // Keep the dialog open so the user can retry.
+                        if (!ctx.mounted) return;
+                        setDialogState(() => sending = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Errore invio. Riprova più tardi.',
+                              ),
+                              backgroundColor: AppColors.errorPink,
+                            ),
+                          );
+                        }
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -116,6 +258,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               label: 'Sign out',
               icon: Icons.logout,
               onPressed: _confirmSignOut,
+            ),
+            const SizedBox(height: 16),
+            // Feedback button
+            GradientButton(
+              label: 'Invia Feedback',
+              icon: Icons.feedback,
+              onPressed: _openFeedback,
             ),
             const SizedBox(height: 20),
           ],
@@ -233,12 +382,12 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-class _PlanCard extends StatelessWidget {
+class _PlanCard extends ConsumerWidget {
   const _PlanCard({required this.plan});
   final SubscriptionPlan plan;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isPremium = plan.highlight;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -317,7 +466,7 @@ class _PlanCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: ElevatedButton.icon(
-                onPressed: () => _openCheckout(context, plan),
+                onPressed: () => _openCheckout(context, ref, plan),
                 icon: const Icon(Icons.lock_open, size: 18),
                 label: const Text('Subscribe'),
                 style: ElevatedButton.styleFrom(
@@ -337,12 +486,34 @@ class _PlanCard extends StatelessWidget {
     );
   }
 
-  void _openCheckout(BuildContext context, SubscriptionPlan plan) {
-    FloatingBubble.show(
-      context,
-      'Stripe checkout coming soon for ${plan.name}.',
-      Icons.lock_clock,
-    );
+  Future<void> _openCheckout(
+    BuildContext context,
+    WidgetRef ref,
+    SubscriptionPlan plan,
+  ) async {
+    final user = ref.read(currentUserProvider).valueOrNull;
+    if (user == null) return;
+
+    // Map plan interval to Stripe Price ID
+    final priceId = plan.interval == 'year'
+        ? StripePrices.yearly
+        : StripePrices.monthly;
+
+    try {
+      final stripeService = ref.read(stripeServiceProvider);
+      await stripeService.openCheckout(
+        priceId: priceId,
+        userId: user.id,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Payment error: $e'),
+          backgroundColor: AppColors.errorPink,
+        ),
+      );
+    }
   }
 }
 

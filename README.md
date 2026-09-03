@@ -77,14 +77,14 @@ STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 ### 3. Supabase database
 
-Your project ships with a complete SQL schema at **`supabase/migrations/001_init.sql`**. Run it once in the Supabase SQL editor (or via the CLI):
+Your project ships with the SQL schema as **ordered migrations** under `supabase/migrations/`. Run them **in order** (001 first, then 002) — via the CLI this happens automatically:
 
 ```bash
 # Optional: using supabase CLI
 supabase db push
 ```
 
-It creates the tables: `users`, `videos`, `user_videos`, `playlists`, `playlist_videos`, `subscription_plans` — plus Row Level Security so users only see their own data.
+Or paste each file into the Supabase SQL editor, one at a time. They create the tables: `users`, `videos`, `user_videos`, `playlists`, `playlist_videos`, `subscription_plans` — plus Row Level Security so users only see their own data. Migration 002 adds the INSERT/UPDATE policies the import flow needs on the shared `videos` catalog and makes `channel_id` optional. Migration 003 adds the `feedback` table (written by the app, reviewed by you in the dashboard).
 
 ### 4. Configure Auth providers
 

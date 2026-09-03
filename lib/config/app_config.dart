@@ -30,6 +30,17 @@ class AppConfig {
   static String get stripePublishableKey =>
       dotenv.env['STRIPE_PUBLISHABLE_KEY'] ?? '';
 
+  static String get stripeSecretKey {
+    final key = dotenv.env['STRIPE_SECRET_KEY'] ?? '';
+    if (key.isEmpty) {
+      throw StateError('STRIPE_SECRET_KEY is missing from .env.');
+    }
+    return key;
+  }
+
+  static String get stripeWebhookSecret =>
+      dotenv.env['STRIPE_WEBHOOK_SECRET'] ?? '';
+
   static const String appName = 'Youtify';
   static const String supportEmail = 'support@youtify.app';
 

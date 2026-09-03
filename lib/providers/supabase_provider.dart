@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/stripe_service.dart';
 import '../services/supabase_service.dart';
 
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
@@ -11,6 +12,10 @@ final supabaseClientProvider = Provider<SupabaseClient>((ref) {
 
 final supabaseServiceProvider = Provider<SupabaseService>((ref) {
   return SupabaseService.fromClient(ref.watch(supabaseClientProvider));
+});
+
+final stripeServiceProvider = Provider<StripeService>((ref) {
+  return StripeService(ref.watch(supabaseClientProvider));
 });
 
 final authStateProvider = StreamProvider<User?>((ref) {

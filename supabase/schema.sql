@@ -1,4 +1,4 @@
--- Youtify Database Schema
+-- Youtify Database Schema (unified)
 
 -- Users table (managed alongside Supabase Auth)
 CREATE TABLE users (
@@ -21,7 +21,7 @@ CREATE TABLE videos (
   youtube_id TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
   channel_name TEXT NOT NULL,
-  channel_id TEXT NOT NULL,
+  channel_id TEXT,
   thumbnail_url TEXT NOT NULL,
   duration INTEGER NOT NULL,
   description TEXT NOT NULL DEFAULT '',
@@ -81,6 +81,16 @@ CREATE TABLE subscription_plans (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Feedback
+CREATE TABLE feedback (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  name TEXT,
+  email TEXT,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Indexes
 CREATE INDEX idx_videos_youtube_id ON videos(youtube_id);
 CREATE INDEX idx_videos_title_search ON videos USING gin(to_tsvector('english', title));
@@ -114,24 +124,32 @@ ALTER TABLE user_videos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlist_videos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscription_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE feedback ENABLE ROW LEVEL SECURITY;
 
--- Users can read/update their own profile
+-- Policies: users
 CREATE POLICY users_policy ON users
   FOR ALL USING (id = auth.uid());
 
--- Videos are readable by all authenticated users
+-- Policies: videos (shared catalog)
 CREATE POLICY videos_select_policy ON videos
   FOR SELECT USING (auth.role() = 'authenticated');
 
--- User videos: users manage their own
+CREATE POLICY videos_insert_policy ON videos
+  FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+
+CREATE POLICY videos_update_policy ON videos
+  FOR UPDATE USING (auth.role() = 'authenticated')
+  WITH CHECK (auth.role() = 'authenticated');
+
+-- Policies: user_videos
 CREATE POLICY user_videos_policy ON user_videos
   FOR ALL USING (user_id = auth.uid());
 
--- Playlists: users manage their own
+-- Policies: playlists
 CREATE POLICY playlists_policy ON playlists
   FOR ALL USING (user_id = auth.uid());
 
--- Playlist videos: via playlist ownership
+-- Policies: playlist_videos (via playlist ownership)
 CREATE POLICY playlist_videos_policy ON playlist_videos
   FOR ALL USING (
     EXISTS (
@@ -141,11 +159,15 @@ CREATE POLICY playlist_videos_policy ON playlist_videos
     )
   );
 
--- Subscription plans readable by all authenticated
+-- Policies: subscription_plans
 CREATE POLICY subscription_plans_policy ON subscription_plans
   FOR SELECT USING (auth.role() = 'authenticated');
 
--- Insert default plans
+-- Policies: feedback (insert only for authenticated users)
+CREATE POLICY feedback_insert_policy ON feedback
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+-- Seed: default plans
 INSERT INTO subscription_plans (name, price, currency, interval, features) VALUES
   ('Free', 0, 'EUR', 'month', ARRAY['Save up to 10 videos', 'Background playback', 'Basic statistics']),
   ('Premium', 4.99, 'EUR', 'month', ARRAY['Unlimited video imports', 'Channel import (up to 500 videos)', 'High-quality audio (320kbps)', 'Offline downloads', 'Advanced statistics', 'Priority support', 'Sleep timer', 'Cross-device sync']);

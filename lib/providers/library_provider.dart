@@ -109,11 +109,13 @@ class LibraryController extends AsyncNotifier<List<Video>> {
     required String videoId,
     required double position,
     required double duration,
+    bool touchLastPlayed = false,
   }) async {
     await _supabase.updateProgress(
       videoId: videoId,
       position: position,
       duration: duration,
+      touchLastPlayed: touchLastPlayed,
     );
     final current = state.value ?? const [];
     state = AsyncValue.data([
@@ -122,7 +124,7 @@ class LibraryController extends AsyncNotifier<List<Video>> {
           v.copyWith(
             progressPosition: position,
             progressDuration: duration,
-            lastPlayed: DateTime.now(),
+            lastPlayed: touchLastPlayed ? DateTime.now() : v.lastPlayed,
             completed: position >= duration - 5 && duration > 0,
           )
         else

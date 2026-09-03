@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -36,6 +37,10 @@ Future<void> main() async {
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabasePublishableKey,
   );
+
+  // Initialise Stripe SDK.
+  Stripe.publishableKey = AppConfig.stripePublishableKey;
+  await Stripe.instance.applySettings();
 
   // Bring up the background-audio service exposing our [YoutifyAudioHandler].
   // This must happen before runApp() so the lockscreen notification is ready.

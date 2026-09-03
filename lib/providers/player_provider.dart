@@ -1,21 +1,35 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/video.dart';
 import '../services/storage_service.dart';
 import '../services/youtube_audio_handler.dart';
 import 'audio_providers.dart';
+import 'library_provider.dart';
 
 class PlayerController extends Notifier<PlayerState> {
   late final YoutifyAudioHandler _handler;
   Timer? _sleepTimer;
+
+  /// Throttled progress persistence: saves to Supabase every [_progressInterval]
+  /// while playing and once more when playback pauses.
+  static const _progressInterval = Duration(seconds: 10);
+  Timer? _progressTimer;
+  String? _lastProgressVideoId;
 
   @override
   PlayerState build() {
     _handler = ref.watch(audioHandlerProvider);
     ref.onDispose(() {
       _sleepTimer?.cancel();
+      _progressTimer?.cancel();
+    });
+    // Keep progress in sync with playback without spamming the DB.
+    ref.listen(playbackStateProvider, (_, next) {
+      final state = next.value;
+      if (state != null) _onPlaybackChanged(state);
     });
     _restorePrefs();
     return const PlayerState(
@@ -24,6 +38,44 @@ class PlayerController extends Notifier<PlayerState> {
       repeat: PlayerRepeatMode.off,
       shuffle: false,
     );
+  }
+
+  void _onPlaybackChanged(PlaybackState next) {
+    if (next.playing) {
+      _progressTimer ??=
+          Timer.periodic(_progressInterval, (_) => _saveProgress());
+    } else {
+      _progressTimer?.cancel();
+      _progressTimer = null;
+      // Flush the final position when the user pauses / track ends.
+      _saveProgress(force: true);
+    }
+  }
+
+  Future<void> _saveProgress({bool force = false}) async {
+    final item = _handler.mediaItem.value;
+    if (item is! YtMediaItem) return;
+    final state = _handler.playbackState.value;
+    if (!state.playing && !force) return;
+
+    final videoId = item.video.id;
+    final position = state.updatePosition.inMilliseconds / 1000.0;
+    final duration = (item.duration ?? Duration.zero).inMilliseconds / 1000.0;
+    // last_played is bumped only once per continuous playback session so the
+    // library ordering (updated_at DESC) doesn't churn on every tick.
+    final touchLastPlayed = _lastProgressVideoId != videoId;
+    _lastProgressVideoId = videoId;
+
+    try {
+      await ref.read(libraryProvider.notifier).updateProgress(
+            videoId: videoId,
+            position: position,
+            duration: duration,
+            touchLastPlayed: touchLastPlayed,
+          );
+    } catch (_) {
+      // Progress persistence is best-effort; never break playback over it.
+    }
   }
 
   Future<void> _restorePrefs() async {
@@ -36,6 +88,8 @@ class PlayerController extends Notifier<PlayerState> {
       shuffle: shuffle,
     );
     await _handler.setSpeed(speed);
+    await _handler.setRepeat(_parseRepeat(repeat));
+    await _handler.setShuffle(shuffle);
   }
 
   // -------------------------------------------------------- public actions
@@ -80,12 +134,14 @@ class PlayerController extends Notifier<PlayerState> {
     };
     state = state.copyWith(repeat: next);
     await LocalStorageService.setLastRepeatMode(next.name);
+    await _handler.setRepeat(next);
   }
 
   Future<void> toggleShuffle() async {
     final next = !state.shuffle;
     state = state.copyWith(shuffle: next);
     await LocalStorageService.setShuffle(next);
+    await _handler.setShuffle(next);
   }
 
   Future<void> skipToNext() => _handler.skipToNext();
@@ -125,8 +181,6 @@ class PlayerController extends Notifier<PlayerState> {
         _ => PlayerRepeatMode.off,
       };
 }
-
-enum PlayerRepeatMode { off, all, one }
 
 class PlayerState {
   final Duration? sleepingIn;

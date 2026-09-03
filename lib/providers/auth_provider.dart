@@ -18,7 +18,17 @@ class CurrentUserController extends AsyncNotifier<AppUser?> {
     if (session == null) return null;
 
     final user = await supabase.fetchUserProfile(session.user.id);
-    return user;
+    if (user != null) return user;
+
+    // The auth user exists but the profile row is missing (e.g. sign-up with
+    // email confirmation enabled never created it). Create it on the fly so
+    // the router doesn't bounce an authenticated user back to /login forever.
+    await supabase.ensureUserProfile(
+      id: session.user.id,
+      email: session.user.email ?? '',
+      name: (session.user.userMetadata?['name'] as String?) ?? 'User',
+    );
+    return supabase.fetchUserProfile(session.user.id);
   }
 
   Future<void> signIn(String email, String password) async {

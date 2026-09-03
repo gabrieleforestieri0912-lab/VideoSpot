@@ -18,6 +18,9 @@ dependencies:
   # Backend & Auth
   supabase_flutter: ^2.8.4
 
+  # Payments (Stripe)
+  flutter_stripe: ^14.0.0
+
   # Audio playback (background)
   just_audio: ^0.9.40
   audio_service: ^0.18.15

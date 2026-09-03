@@ -132,7 +132,7 @@ class YouTubeService {
         ids.add(v.id.value);
         if (ids.length >= maxVideos) break;
       }
-      return _bulkFetch(ids);
+      return await _bulkFetch(ids);
     } catch (_) {
       return const [];
     }
@@ -176,7 +176,8 @@ class VideoMetadata {
         'youtube_id': youtubeId,
         'title': title,
         'channel_name': channelName,
-        'channel_id': channelId,
+        // Omit when unknown so a re-import never nulls out an existing value.
+        if (channelId != null) 'channel_id': channelId,
         'thumbnail_url': thumbnailUrl,
         'duration': durationSeconds,
         'description': description,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
@@ -6,6 +7,10 @@ import 'package:rxdart/rxdart.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 import '../models/video.dart';
+
+/// Repeat behaviour applied when a track ends (or when a skip goes past the
+/// end of the queue).
+enum PlayerRepeatMode { off, all, one }
 
 /// A media item representing a YouTube video.
 ///
@@ -36,6 +41,12 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   /// Currently-played item index in [queue].
   int _currentIndex = -1;
+
+  /// Playback-loop and random-order settings, driven by the UI via
+  /// [setRepeat] / [setShuffle].
+  PlayerRepeatMode _repeat = PlayerRepeatMode.off;
+  bool _shuffle = false;
+  final Random _random = Random();
 
   /// Mutex so concurrent skip/play/seek requests don't double-load just_audio.
   Future<void> _operation = Future.value();
@@ -69,9 +80,19 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
       // Direct call into the internal guard to avoid double-queuing via the
       // public skipToNext() (which itself enqueues).
       if (state == ProcessingState.completed && _currentIndex >= 0) {
-        _enqueue(() => _skipToQueueItemInternal(_currentIndex + 1));
+        _enqueue(_handleTrackEnd);
       }
     }));
+  }
+
+  /// What to do when the current track finishes naturally.
+  Future<void> _handleTrackEnd() async {
+    if (_repeat == PlayerRepeatMode.one && queue.value.isNotEmpty) {
+      // Replay the same track from the top.
+      await _skipToQueueItemInternal(_currentIndex);
+      return;
+    }
+    await _skipToQueueItemInternal(_currentIndex + 1);
   }
 
   void _wireDurationUpdates() {
@@ -156,10 +177,42 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
   }) =>
       _enqueue(() async {
         if (items.isEmpty) return;
-        queue.add(items);
-        await _skipToQueueItemInternal(
-          startIndex.clamp(0, items.length - 1),
-        );
+        var queueItems = items;
+        var start = startIndex.clamp(0, items.length - 1);
+        if (_shuffle && items.length > 2) {
+          // Keep the tapped track first, randomise the rest.
+          final rest = [...items];
+          final first = rest.removeAt(start);
+          rest.shuffle(_random);
+          queueItems = [first, ...rest];
+          start = 0;
+        }
+        queue.add(queueItems);
+        await _skipToQueueItemInternal(start);
+      });
+
+  /// Sets how the queue behaves when the current track ends.
+  Future<void> setRepeat(PlayerRepeatMode mode) =>
+      _enqueue(() async => _repeat = mode);
+
+  /// Toggles shuffle. When enabled, the queue is reordered so the currently
+  /// playing track stays first and the rest play in random order; playback
+  /// keeps its place in the new order. Disabling it keeps the current order
+  /// and simply stops randomising future skips.
+  Future<void> setShuffle(bool enabled) =>
+      _enqueue(() async {
+        if (_shuffle == enabled) return;
+        _shuffle = enabled;
+        if (!enabled) return;
+        final q = queue.value;
+        if (q.length <= 2) return;
+        final currentIndex = _currentIndex;
+        if (currentIndex < 0 || currentIndex >= q.length) return;
+        final current = q[currentIndex];
+        final rest = [...q]..removeAt(currentIndex);
+        rest.shuffle(_random);
+        _currentIndex = 0;
+        queue.add([current, ...rest]);
       });
 
   @override
@@ -192,14 +245,27 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   Future<void> _skipToQueueItemInternal(int index) async {
     final q = queue.value;
-    if (q.isEmpty || index < 0 || index >= q.length) {
+    if (q.isEmpty) {
       _currentIndex = -1;
       mediaItem.add(null);
       await _player.stop();
       return;
     }
-    _currentIndex = index;
-    final item = q[index] as YtMediaItem;
+    // With repeat-all the queue is a loop: wrap out-of-range requests
+    // (next past the end, previous before the start).
+    var target = index;
+    if (target < 0 || target >= q.length) {
+      if (_repeat == PlayerRepeatMode.all) {
+        target = ((target % q.length) + q.length) % q.length;
+      } else {
+        _currentIndex = -1;
+        mediaItem.add(null);
+        await _player.stop();
+        return;
+      }
+    }
+    _currentIndex = target;
+    final item = q[target] as YtMediaItem;
     mediaItem.add(item);
 
     // Surface an immediate "loading" notification.
@@ -215,8 +281,8 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
     } catch (_) {
       // On any failure (expired URL, throttle, blocked region) advance to the
       // next track so the queue keeps flowing.
-      if (index + 1 < q.length) {
-        await _skipToQueueItemInternal(index + 1);
+      if (target + 1 < q.length) {
+        await _skipToQueueItemInternal(target + 1);
       } else {
         await stop();
       }
