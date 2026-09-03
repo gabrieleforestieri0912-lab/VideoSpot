@@ -12,6 +12,7 @@ import '../screens/import_screen.dart';
 import '../screens/player_screen.dart';
 import '../screens/playlist_detail_screen.dart';
 import '../screens/playlists_screen.dart';
+import '../screens/welcome_screen.dart';
 
 /// Single source of truth for navigation. Routes change based on whether the
 /// user has a valid session.
@@ -23,12 +24,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final user = ref.read(currentUserProvider).valueOrNull;
       final isAuthRoute =
           state.matchedLocation == '/login' ||
-              state.matchedLocation == '/register';
-      if (user == null && !isAuthRoute) return '/login';
-      if (user != null && isAuthRoute) return '/gallery';
+          state.matchedLocation == '/register';
+      final isWelcome = state.matchedLocation == '/welcome';
+
+      if (user == null && !isAuthRoute && !isWelcome) return '/welcome';
+      if (user != null && (isAuthRoute || isWelcome)) return '/gallery';
       return null;
     },
     routes: [
+      GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
       ShellRoute(
