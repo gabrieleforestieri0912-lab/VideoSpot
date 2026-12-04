@@ -38,7 +38,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const _Logo(),
                       const SizedBox(height: 18),
                       const Text(
-                        'VideoSpot',
+                        'Videospot',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.white,

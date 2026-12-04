@@ -32,7 +32,7 @@ class _VideoSpotAppState extends ConsumerState<VideoSpotApp> {
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
-      title: 'VideoSpot',
+      title: 'Videospot',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       darkTheme: AppTheme.dark,

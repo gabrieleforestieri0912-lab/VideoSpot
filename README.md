@@ -1,4 +1,4 @@
-# VideoSpot (Flutter)
+# Videospot (Flutter)
 
 A pure-black + violet Flutter app to listen to YouTube audio in the background, with lockscreen / Android Auto controls, playlists, favourites, sleep timer and a premium Stripe plan.
 

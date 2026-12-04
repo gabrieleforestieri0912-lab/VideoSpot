@@ -48,7 +48,7 @@ class HomeShell extends ConsumerWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                userAsync.value?.name.split(' ').first ?? 'VideoSpot',
+                userAsync.value?.name.split(' ').first ?? 'Videospot',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,

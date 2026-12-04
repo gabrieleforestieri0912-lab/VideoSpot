@@ -24,7 +24,7 @@ class WelcomeScreen extends StatelessWidget {
                   const _Logo(),
                   const SizedBox(height: 28),
                   const Text(
-                    'VideoSpot',
+                    'Videospot',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.white,

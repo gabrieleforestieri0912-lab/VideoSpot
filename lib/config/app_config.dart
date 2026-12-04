@@ -34,10 +34,10 @@ class AppConfig {
   // here. They are only used by the Supabase Edge Functions (server side).
   // Reading them in the Flutter app would bundle them into the APK/IPA.
 
-  static const String appName = 'VideoSpot';
+  static const String appName = 'Videospot';
   static const String supportEmail = 'support@videospot.app';
 
   /// Notification channel used for background playback on Android.
   static const String audioChannelId = 'com.videospot.app.channel.audio';
-  static const String audioChannelName = 'VideoSpot Playback';
+  static const String audioChannelName = 'Videospot Playback';
 }
