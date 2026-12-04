@@ -29,11 +29,20 @@ class PlayerScreen extends ConsumerWidget {
     final ctrlState = ref.watch(playerControllerProvider);
 
     final item = itemAsync.value;
+    final queueLength = ref.watch(queueLengthProvider).value ?? 0;
     if (item is! YtMediaItem || item.video.id.isEmpty) {
+      // The gallery pushes this screen immediately after a tap, before the
+      // handler has resolved the stream URL: show a spinner, not "nothing
+      // playing".
+      if (queueLength > 0) {
+        return _LoadingPlayer(
+          onClose: () =>
+              context.canPop() ? context.pop() : context.go('/gallery'),
+        );
+      }
       return _EmptyPlayer(
-        onClose: () => context.canPop()
-            ? context.pop()
-            : context.go('/gallery'),
+        onClose: () =>
+            context.canPop() ? context.pop() : context.go('/gallery'),
       );
     }
 
@@ -124,8 +133,7 @@ class PlayerScreen extends ConsumerWidget {
                                   begin: Alignment.bottomCenter,
                                   end: Alignment.topCenter,
                                   colors: [
-                                    AppColors.pureBlack
-                                        .withValues(alpha: 0.5),
+                                    AppColors.pureBlack.withValues(alpha: 0.5),
                                     Colors.transparent,
                                   ],
                                 ),
@@ -169,18 +177,10 @@ class PlayerScreen extends ConsumerWidget {
               const SizedBox(height: 18),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: PurpleSlider(
-                  min: 0,
-                  max: duration.inMilliseconds
-                      .toDouble()
-                      .clamp(1, double.infinity),
-                  value: position.inMilliseconds
-                      .toDouble()
-                      .clamp(0, duration.inMilliseconds.toDouble()),
-                  onChanged: (v) =>
-                      ctrl.seek(Duration(milliseconds: v.toInt())),
-                  onChangeEnd: (v) =>
-                      ctrl.seek(Duration(milliseconds: v.toInt())),
+                child: _ProgressSlider(
+                  position: position,
+                  duration: duration,
+                  onSeek: ctrl.seek,
                 ),
               ),
               Padding(
@@ -266,62 +266,64 @@ class PlayerScreen extends ConsumerWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: Icon(
-                video.isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: AppColors.warning,
+        child: Material(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(
+                  video.isFavorite ? Icons.favorite : Icons.favorite_border,
+                  color: AppColors.warning,
+                ),
+                title: Text(
+                  video.isFavorite ? 'Remove favorite' : 'Add to favorites',
+                  style: const TextStyle(color: AppColors.white),
+                ),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await ref
+                      .read(libraryProvider.notifier)
+                      .toggleFavorite(video.id);
+                },
               ),
-              title: Text(
-                video.isFavorite ? 'Remove favorite' : 'Add to favorites',
-                style: const TextStyle(color: AppColors.white),
+              ListTile(
+                leading:
+                    const Icon(Icons.playlist_add, color: AppColors.purple100),
+                title: const Text(
+                  'Add to playlist',
+                  style: TextStyle(color: AppColors.white),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openPlaylistPicker(context, ref, video);
+                },
               ),
-              onTap: () async {
-                Navigator.of(ctx).pop();
-                await ref
-                    .read(libraryProvider.notifier)
-                    .toggleFavorite(video.id);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.playlist_add,
-                  color: AppColors.purple100),
-              title: const Text(
-                'Add to playlist',
-                style: TextStyle(color: AppColors.white),
+              ListTile(
+                leading: const Icon(Icons.bedtime_outlined,
+                    color: AppColors.purple100),
+                title: const Text(
+                  'Sleep timer',
+                  style: TextStyle(color: AppColors.white),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openSleepTimer(context, ref);
+                },
               ),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _openPlaylistPicker(context, ref, video);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.bedtime_outlined,
-                  color: AppColors.purple100),
-              title: const Text(
-                'Sleep timer',
-                style: TextStyle(color: AppColors.white),
+              ListTile(
+                leading:
+                    const Icon(Icons.delete_outline, color: AppColors.errorPink),
+                title: const Text(
+                  'Remove from library',
+                  style: TextStyle(color: AppColors.errorPink),
+                ),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await ref.read(libraryProvider.notifier).deleteVideo(video.id);
+                },
               ),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                _openSleepTimer(context, ref);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline,
-                  color: AppColors.errorPink),
-              title: const Text(
-                'Remove from library',
-                style: TextStyle(color: AppColors.errorPink),
-              ),
-              onTap: () async {
-                Navigator.of(ctx).pop();
-                await ref.read(libraryProvider.notifier).deleteVideo(video.id);
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -430,12 +432,12 @@ class PlayerScreen extends ConsumerWidget {
                 onTap: () {
                   Navigator.of(ctx).pop();
                   ctrl.setSleepTimer(m);
-                  FloatingBubble.show(context, 'Sleep in $m min', Icons.bedtime);
+                  FloatingBubble.show(
+                      context, 'Sleep in $m min', Icons.bedtime);
                 },
               ),
             ListTile(
-              leading: const Icon(Icons.cancel,
-                  color: AppColors.errorPink),
+              leading: const Icon(Icons.cancel, color: AppColors.errorPink),
               title: const Text(
                 'Cancel timer',
                 style: TextStyle(color: AppColors.errorPink),
@@ -448,6 +450,47 @@ class PlayerScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Progress bar that only seeks once, when the drag ends. Seeking on every
+/// pixel of movement floods the audio handler with operations and makes
+/// playback stutter.
+class _ProgressSlider extends StatefulWidget {
+  const _ProgressSlider({
+    required this.position,
+    required this.duration,
+    required this.onSeek,
+  });
+
+  final Duration position;
+  final Duration duration;
+  final ValueChanged<Duration> onSeek;
+
+  @override
+  State<_ProgressSlider> createState() => _ProgressSliderState();
+}
+
+class _ProgressSliderState extends State<_ProgressSlider> {
+  double? _dragValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxMs = widget.duration.inMilliseconds.toDouble();
+    final max = maxMs > 0 ? maxMs : 1.0;
+    final value = (_dragValue ?? widget.position.inMilliseconds.toDouble())
+        .clamp(0.0, max);
+
+    return PurpleSlider(
+      min: 0,
+      max: max,
+      value: value.toDouble(),
+      onChanged: (v) => setState(() => _dragValue = v),
+      onChangeEnd: (v) {
+        setState(() => _dragValue = null);
+        widget.onSeek(Duration(milliseconds: v.toInt()));
+      },
     );
   }
 }
@@ -575,8 +618,7 @@ class _SpeedChips extends StatelessWidget {
             selectedColor: AppColors.purple500,
             labelStyle: TextStyle(
               color: current == s ? AppColors.white : AppColors.purple200,
-              fontWeight:
-                  current == s ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: current == s ? FontWeight.w700 : FontWeight.w500,
             ),
             side: BorderSide(
               color: current == s ? AppColors.purple300 : AppColors.border,
@@ -626,6 +668,50 @@ class _SleepBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Shown while the audio handler is still resolving the stream URL.
+class _LoadingPlayer extends StatelessWidget {
+  const _LoadingPlayer({required this.onClose});
+  final VoidCallback onClose;
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.pureBlack,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: AppColors.white),
+          onPressed: onClose,
+        ),
+      ),
+      body: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 46,
+              height: 46,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                color: AppColors.purple300,
+              ),
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Loading audio…',
+              style: TextStyle(
+                color: AppColors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

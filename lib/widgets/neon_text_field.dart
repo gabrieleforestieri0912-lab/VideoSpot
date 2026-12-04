@@ -115,7 +115,8 @@ class _NeonTextFieldState extends State<NeonTextField> {
           ),
           focusedErrorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.errorPink, width: 1.5),
+            borderSide:
+                const BorderSide(color: AppColors.errorPink, width: 1.5),
           ),
           labelStyle: TextStyle(
             color: _focused ? AppColors.purple100 : AppColors.textSecondary,
@@ -123,6 +124,9 @@ class _NeonTextFieldState extends State<NeonTextField> {
           hintStyle: const TextStyle(color: AppColors.textMuted),
         ),
         validator: widget.validator,
+        // Validate while typing so a red "Required" under a field disappears
+        // as soon as the user fills it (previously it lingered until submit).
+        autovalidateMode: AutovalidateMode.onUserInteraction,
       ),
     );
   }

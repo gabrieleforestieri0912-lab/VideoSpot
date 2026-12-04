@@ -71,10 +71,9 @@ class _Logo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 100,
-      height: 100,
+      width: 104,
+      height: 104,
       decoration: BoxDecoration(
-        gradient: AppGradients.premium,
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
@@ -85,10 +84,11 @@ class _Logo extends StatelessWidget {
         ],
       ),
       alignment: Alignment.center,
-      child: const Icon(
-        Icons.play_arrow_rounded,
-        color: AppColors.pureBlack,
-        size: 54,
+      child: Image.asset(
+        'assets/videospot.png',
+        width: 104,
+        height: 104,
+        fit: BoxFit.contain,
       ),
     );
   }

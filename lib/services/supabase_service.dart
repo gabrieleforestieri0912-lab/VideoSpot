@@ -12,8 +12,7 @@ class SupabaseService {
 
   final SupabaseClient _client;
 
-  static SupabaseService fromClient(SupabaseClient client) =>
-      SupabaseService._(client);
+  static SupabaseService fromClient(SupabaseClient client) => SupabaseService._(client);
 
   SupabaseClient get client => _client;
   GoTrueClient get auth => _client.auth;
@@ -25,19 +24,23 @@ class SupabaseService {
   Future<Session?> currentSession() async => _client.auth.currentSession;
   Future<User?> currentUser() async => _client.auth.currentUser;
 
-  Future<void> signIn(String email, String password) =>
-      _client.auth.signInWithPassword(email: email, password: password);
-
-  Future<AuthResponse> signUp({
-    required String email,
-    required String password,
-    required String name,
-  }) =>
-      _client.auth.signUp(
-        email: email,
-        password: password,
-        data: {'name': name},
-      );
+  /// Starts the Google OAuth flow in the external browser.
+  ///
+  /// After the user signs in, Supabase redirects to
+  /// `com.videospot.app://login-callback`, which Android routes back into
+  /// the app (see the intent-filter in AndroidManifest.xml) and
+  /// supabase_flutter exchanges it for a session.
+  /// The redirect URL must be allow-listed in the Supabase dashboard under
+  /// Authentication → URL Configuration → Redirect URLs.
+  ///
+  /// Returns true when the browser was launched; the session itself arrives
+  /// asynchronously through the deep link (see authStateChanges).
+  Future<bool> signInWithGoogle() {
+    return _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: 'com.videospot.app://login-callback',
+    );
+  }
 
   Future<void> signOut() => _client.auth.signOut();
 
@@ -311,8 +314,7 @@ class SupabaseService {
   // ---------------------------------------------- subscription / plans
 
   Future<List<SubscriptionPlan>> fetchPlans() async {
-    final rows =
-        await _client.from('subscription_plans').select().order('price');
+    final rows = await _client.from('subscription_plans').select().order('price');
     return (rows as List)
         .cast<Map<String, dynamic>>()
         .map(SubscriptionPlan.fromRow)

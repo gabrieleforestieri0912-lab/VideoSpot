@@ -10,7 +10,7 @@ import 'audio_providers.dart';
 import 'library_provider.dart';
 
 class PlayerController extends Notifier<PlayerState> {
-  late final YoutifyAudioHandler _handler;
+  late VideoSpotAudioHandler _handler;
   Timer? _sleepTimer;
 
   /// Throttled progress persistence: saves to Supabase every [_progressInterval]

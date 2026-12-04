@@ -1,11 +1,13 @@
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app.dart';
 import 'config/app_config.dart';
@@ -20,6 +22,8 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
   ]);
 
+  final supportsStripe = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   // Loads .env (and silently no-ops if missing, AppConfig will then fail).
   try {
     await dotenv.load(fileName: '.env');
@@ -27,25 +31,29 @@ Future<void> main() async {
     // User is expected to drop a .env before run.
   }
 
-  // Wakelock keeps the screen & CPU awake during playback. Acceptable for a
-  // media player; harmless when paused because most OEMs idle the CPU once
-  // the foreground-service notification is alive.
-  await WakelockPlus.enable();
-
   // Initialise Supabase using credentials from .env.
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabasePublishableKey,
   );
 
-  // Initialise Stripe SDK.
-  Stripe.publishableKey = AppConfig.stripePublishableKey;
-  await Stripe.instance.applySettings();
+  // Stripe is optional: a missing key (or an emulator without Play Services)
+  // must not prevent the rest of the app from starting. The screen wakelock
+  // is handled by the audio handler only while audio is playing.
+  final stripeKey = AppConfig.stripePublishableKey;
+  if (supportsStripe && stripeKey.isNotEmpty) {
+    try {
+      Stripe.publishableKey = stripeKey;
+      await Stripe.instance.applySettings();
+    } catch (e) {
+      debugPrint('Stripe could not be initialised: $e');
+    }
+  }
 
-  // Bring up the background-audio service exposing our [YoutifyAudioHandler].
+  // Bring up the background-audio service exposing our [VideoSpotAudioHandler].
   // This must happen before runApp() so the lockscreen notification is ready.
-  final audioHandler = await AudioService.init<YoutifyAudioHandler>(
-    builder: () => YoutifyAudioHandler(),
+  final audioHandler = await AudioService.init<VideoSpotAudioHandler>(
+    builder: () => VideoSpotAudioHandler(),
     config: const AudioServiceConfig(
       androidNotificationChannelId: AppConfig.audioChannelId,
       androidNotificationChannelName: AppConfig.audioChannelName,
@@ -67,7 +75,7 @@ Future<void> main() async {
         audioHandlerProvider.overrideWithValue(audioHandler),
         supabaseClientProvider.overrideWithValue(Supabase.instance.client),
       ],
-      child: const YoutifyApp(),
+      child: const VideoSpotApp(),
     ),
   );
 }

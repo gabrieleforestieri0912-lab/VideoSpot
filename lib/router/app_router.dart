@@ -21,9 +21,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: '/gallery',
     refreshListenable: _AuthRefreshNotifier(ref),
     redirect: (context, state) {
-      final user = ref.read(currentUserProvider).valueOrNull;
-      final isAuthRoute =
-          state.matchedLocation == '/login' ||
+      final userAsync = ref.read(currentUserProvider);
+
+      // While the initial session is being restored, don't redirect yet:
+      // otherwise a signed-in user is briefly bounced to /welcome on launch.
+      if (userAsync.isLoading && !userAsync.hasValue) return null;
+
+      final user = userAsync.valueOrNull;
+      final isAuthRoute = state.matchedLocation == '/login' ||
           state.matchedLocation == '/register';
       final isWelcome = state.matchedLocation == '/welcome';
 

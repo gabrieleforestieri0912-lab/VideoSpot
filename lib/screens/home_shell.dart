@@ -40,22 +40,15 @@ class HomeShell extends ConsumerWidget {
           ),
           title: Row(
             children: [
-              Container(
+              Image.asset(
+                'assets/videospot.png',
                 width: 30,
                 height: 30,
-                decoration: const BoxDecoration(
-                  gradient: AppGradients.primaryButton,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.play_arrow_rounded,
-                  size: 18,
-                  color: AppColors.white,
-                ),
+                fit: BoxFit.contain,
               ),
               const SizedBox(width: 10),
               Text(
-                userAsync.value?.name.split(' ').first ?? 'Youtify',
+                userAsync.value?.name.split(' ').first ?? 'VideoSpot',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,

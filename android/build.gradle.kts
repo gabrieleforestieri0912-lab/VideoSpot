@@ -5,15 +5,14 @@ allprojects {
     }
 }
 
-val newBuildDir: Directory = rootProject.projectDir.resolve("build").also {
-    it.mkdirs()
-}
-rootProject.layout.buildDirectory.value(newBuildDir)
+val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
+rootProject.layout.buildDirectory.set(newBuildDir)
 
 subprojects {
-    val newSubprojectBuildDir: Directory = newBuildDir.resolve(project.name)
-    project.layout.buildDirectory.value(newSubprojectBuildDir)
+    val newSubprojectBuildDir = rootProject.layout.buildDirectory.dir(project.name).get()
+    project.layout.buildDirectory.set(newSubprojectBuildDir)
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
 }

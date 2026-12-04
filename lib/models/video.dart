@@ -114,6 +114,53 @@ class Video {
         isFavorite: isFavorite ?? this.isFavorite,
         watchLater: watchLater ?? this.watchLater,
       );
+
+  /// Converts a list of JSON maps to a list of [Video] objects.
+  static List<Video> fromJsonList(List<dynamic> jsonList) {
+    return jsonList.map((json) => Video.fromJson(json)).toList();
+  }
+
+  /// Converts a JSON map to a [Video] object.
+  factory Video.fromJson(Map<String, dynamic> json) => Video(
+    id: json['id'] as String,
+    youtubeId: json['youtubeId'] as String,
+    title: json['title'] as String,
+    channelName: json['channelName'] as String,
+    channelId: json['channelId'] as String?,
+    thumbnailUrl: json['thumbnailUrl'] as String? ?? '',
+    durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+    description: json['description'] as String? ?? '',
+    progressPosition: (json['progressPosition'] as num?)?.toDouble() ?? 0,
+    progressDuration: (json['progressDuration'] as num?)?.toDouble() ?? 0,
+    lastPlayed: json['lastPlayed'] != null
+        ? DateTime.tryParse(json['lastPlayed'] as String)
+        : null,
+    completed: json['completed'] == true,
+    playCount: (json['playCount'] as num?)?.toInt() ?? 0,
+    totalWatchTime: (json['totalWatchTime'] as num?)?.toDouble() ?? 0,
+    isFavorite: json['isFavorite'] == true,
+    watchLater: json['watchLater'] == true,
+  );
+
+  /// Converts a [Video] object to a JSON map.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'youtubeId': youtubeId,
+        'title': title,
+        'channelName': channelName,
+        'channelId': channelId,
+        'thumbnailUrl': thumbnailUrl,
+        'durationSeconds': durationSeconds,
+        'description': description,
+        'progressPosition': progressPosition,
+        'progressDuration': progressDuration,
+        'lastPlayed': lastPlayed?.toIso8601String(),
+        'completed': completed,
+        'playCount': playCount,
+        'totalWatchTime': totalWatchTime,
+        'isFavorite': isFavorite,
+        'watchLater': watchLater,
+      };
 }
 
 /// An entry queued for offline replay when network was unavailable.

@@ -8,7 +8,7 @@ import '../models/video.dart';
 /// while the service was unreachable. When the app comes back online, the
 /// library provider drains the queue.
 class ImportQueueService {
-  static const _key = 'youtify.import_queue.v1';
+  static const _key = 'videospot.import_queue.v1';
 
   Future<List<PendingImport>> all() async {
     final prefs = await SharedPreferences.getInstance();
@@ -38,6 +38,10 @@ class ImportQueueService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
   }
+
+  /// Replaces the whole queue in one write. Used by the flush logic to keep
+  /// only the imports that are still failing.
+  Future<void> replaceAll(List<PendingImport> items) => _persist(items);
 
   Future<void> _persist(List<PendingImport> items) async {
     final prefs = await SharedPreferences.getInstance();

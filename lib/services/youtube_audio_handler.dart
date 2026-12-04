@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 import '../models/video.dart';
@@ -33,7 +34,7 @@ class YtMediaItem extends MediaItem {
 
 /// The bridge between just_audio and the system media controls. Lives for the
 /// whole app lifetime, owned by Riverpod.
-class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
+class VideoSpotAudioHandler extends BaseAudioHandler with SeekHandler {
   final AudioPlayer _player = AudioPlayer();
   yt.YoutubeExplode _yt = yt.YoutubeExplode();
   bool _ytDisposed = false;
@@ -59,10 +60,14 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
       BehaviorSubject.seeded(Duration.zero);
   final List<StreamSubscription<dynamic>> _subs = [];
 
-  YoutifyAudioHandler() {
+  /// Whether the screen wakelock is currently held (only while playing).
+  bool _wakelockOn = false;
+
+  VideoSpotAudioHandler() {
     _wirePlaybackEvents();
     _wireCompletions();
     _wireDurationUpdates();
+    _wirePosition();
   }
 
   /// Reactive current position. Updates while playing.
@@ -95,6 +100,13 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
     await _skipToQueueItemInternal(_currentIndex + 1);
   }
 
+  /// Feeds the real playback position to the UI (progress bar, elapsed time).
+  /// Without this the position stream would only ever change on explicit
+  /// seeks and the progress bar would stay frozen at 0:00.
+  void _wirePosition() {
+    _subs.add(_player.positionStream.listen(_position.add));
+  }
+
   void _wireDurationUpdates() {
     _subs.add(_player.durationStream.listen((dur) {
       if (dur == null) return;
@@ -117,6 +129,7 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _broadcastState(PlaybackEvent event) {
     final playing = _player.playing;
+    _syncWakelock(playing);
     playbackState.add(playbackState.value.copyWith(
       controls: [
         MediaControl.skipToPrevious,
@@ -135,8 +148,29 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
       updatePosition: _player.position,
       bufferedPosition: _player.bufferedPosition,
       speed: _player.speed,
-      queueIndex: event.currentIndex ?? _currentIndex,
+      // just_audio always reports 0 for a single AudioSource, so prefer our
+      // own queue index (otherwise the player always says "Track 1").
+      queueIndex: _currentIndex >= 0 ? _currentIndex : event.currentIndex,
     ));
+  }
+
+  /// Only keep the screen awake while audio is actually playing.
+  void _syncWakelock(bool playing) {
+    if (playing == _wakelockOn) return;
+    _wakelockOn = playing;
+    unawaited(_setWakelock(playing));
+  }
+
+  Future<void> _setWakelock(bool enabled) async {
+    try {
+      if (enabled) {
+        await WakelockPlus.enable();
+      } else {
+        await WakelockPlus.disable();
+      }
+    } catch (_) {
+      // Wakelock is a nice-to-have; never let it break playback.
+    }
   }
 
   AudioProcessingState _mapProcessingState(ProcessingState s) {
@@ -199,8 +233,7 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
   /// playing track stays first and the rest play in random order; playback
   /// keeps its place in the new order. Disabling it keeps the current order
   /// and simply stops randomising future skips.
-  Future<void> setShuffle(bool enabled) =>
-      _enqueue(() async {
+  Future<void> setShuffle(bool enabled) => _enqueue(() async {
         if (_shuffle == enabled) return;
         _shuffle = enabled;
         if (!enabled) return;
@@ -213,10 +246,16 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
         rest.shuffle(_random);
         _currentIndex = 0;
         queue.add([current, ...rest]);
+        _broadcastState(_player.playbackEvent);
       });
 
   @override
-  Future<void> play() => _enqueue(() => _player.play());
+  Future<void> play() => _enqueue(() async {
+        // just_audio's play() future only completes when playback stops, so
+        // awaiting it would block the action queue (and every later
+        // pause/seek/skip) for the whole track.
+        unawaited(_player.play());
+      });
 
   @override
   Future<void> pause() => _enqueue(() => _player.pause());
@@ -224,6 +263,12 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> stop() => _enqueue(() async {
         await _player.stop();
+        _currentIndex = -1;
+        // Clear the queue/media item so the mini-player and the system
+        // notification disappear instead of showing a dead track.
+        mediaItem.add(null);
+        queue.add(const []);
+        _position.add(Duration.zero);
         await super.stop();
       });
 
@@ -277,7 +322,10 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
     try {
       final uri = await _resolveUrl(item.id);
       await _player.setAudioSource(AudioSource.uri(uri));
-      await _player.play();
+      // Do not await play(): its future resolves when playback ends, which
+      // would keep _skipToQueueItemInternal (and the serialised action queue)
+      // pending for the entire track.
+      unawaited(_player.play());
     } catch (_) {
       // On any failure (expired URL, throttle, blocked region) advance to the
       // next track so the queue keeps flowing.
@@ -309,7 +357,10 @@ class YoutifyAudioHandler extends BaseAudioHandler with SeekHandler {
       return cached.url;
     }
     await _recoverYtIfNeeded();
-    final manifest = await _yt.videos.streamsClient.getManifest(youtubeId);
+    // Never leave the player stuck on "loading" if YouTube stops responding.
+    final manifest = await _yt.videos.streamsClient
+        .getManifest(youtubeId)
+        .timeout(const Duration(seconds: 25));
     final streamInfo = manifest.audioOnly.withHighestBitrate();
     final uri = streamInfo.url;
     _resolvedUrls[youtubeId] = (url: uri, fetchedAt: DateTime.now());

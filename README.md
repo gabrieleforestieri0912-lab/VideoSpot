@@ -1,4 +1,4 @@
-# Youtify (Flutter)
+# VideoSpot (Flutter)
 
 A pure-black + violet Flutter app to listen to YouTube audio in the background, with lockscreen / Android Auto controls, playlists, favourites, sleep timer and a premium Stripe plan.
 
@@ -55,7 +55,7 @@ lib/
 
 ```bash
 git clone <your repo>
-cd youtify
+cd videospot
 flutter pub get
 ```
 
@@ -67,7 +67,7 @@ Copy the example file and fill in your Supabase keys.
 cp .env.example .env
 ```
 
-Edit `.env`:
+Edit `.env` (only **public** keys — it is bundled into the app):
 
 ```
 SUPABASE_URL=https://xxxxxxxxxxxxx.supabase.co
@@ -75,16 +75,17 @@ SUPABASE_ANON_KEY=eyJhbGciOi...
 STRIPE_PUBLISHABLE_KEY=pk_test_...
 ```
 
+> Never put `SUPABASE_SERVICE_ROLE_KEY` or `STRIPE_SECRET_KEY` in `.env`.
+> Those belong to the Supabase Edge Function secrets, not to the client app.
+
 ### 3. Supabase database
 
-Your project ships with the SQL schema as **ordered migrations** under `supabase/migrations/`. Run them **in order** (001 first, then 002) — via the CLI this happens automatically:
-
-```bash
-# Optional: using supabase CLI
-supabase db push
-```
-
-Or paste each file into the Supabase SQL editor, one at a time. They create the tables: `users`, `videos`, `user_videos`, `playlists`, `playlist_videos`, `subscription_plans` — plus Row Level Security so users only see their own data. Migration 002 adds the INSERT/UPDATE policies the import flow needs on the shared `videos` catalog and makes `channel_id` optional. Migration 003 adds the `feedback` table (written by the app, reviewed by you in the dashboard).
+The complete schema lives in **`supabase/schema.sql`**. Paste it into the
+Supabase SQL editor (or run it with `psql`) on a fresh project. It creates the
+tables `users`, `videos`, `user_videos`, `playlists`, `playlist_videos`,
+`subscription_plans`, `feedback` — plus Row Level Security so users only see
+their own data, the INSERT/UPDATE policies the import flow needs on the shared
+`videos` catalog, and the seed rows for the two subscription plans.
 
 ### 4. Configure Auth providers
 
@@ -99,7 +100,7 @@ In your Supabase project:
 If you cloned an existing repo that has only the `lib/` Dart code, regenerate the native shells:
 
 ```bash
-flutter create --org com.youtify --project-name youtify --platforms=android,ios .
+flutter create --org com.videospot --project-name videospot --platforms=android,ios .
 ```
 
 Then merge/replace with the provided native config files in this repo:
@@ -120,7 +121,7 @@ flutter run -d ios
 ## Background playback behaviour
 
 - `audio_service` registers a foreground service on Android (visible media notification) and uses the audio background mode on iOS.
-- A single **`YoutifyAudioHandler`** lives for the whole app lifetime, owned by Riverpod (`audioHandlerProvider`).
+- A single **`VideoSpotAudioHandler`** lives for the whole app lifetime, owned by Riverpod (`audioHandlerProvider`).
 - Queue: a list of `YtMediaItem`. **Stream URLs are resolved lazily** inside `skipToQueueItem(index)` because YouTube URLs expire (~6h).
 - Auto-advance on track end (`ProcessingState.completed`) by calling `skipToNext()` inside the handler.
 

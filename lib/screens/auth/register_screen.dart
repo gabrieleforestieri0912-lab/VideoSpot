@@ -5,10 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_gradients.dart';
-import '../../widgets/banner.dart';
 import '../../widgets/gradient_background.dart';
 import '../../widgets/gradient_button.dart';
-import '../../widgets/neon_text_field.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -18,56 +16,8 @@ class RegisterScreen extends ConsumerStatefulWidget {
 }
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
   bool _loading = false;
   String? _error;
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    super.dispose();
-  }
-
-  String? _validatePassword(String? v) {
-    if ((v ?? '').isEmpty) return 'Required';
-    if ((v ?? '').length < 8) return 'Use at least 8 characters';
-    return null;
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      await ref.read(currentUserProvider.notifier).register(
-            name: _nameCtrl.text.trim(),
-            email: _emailCtrl.text.trim(),
-            password: _passCtrl.text,
-          );
-      if (mounted) context.go('/gallery');
-    } catch (e) {
-      setState(() => _error = _humanError(e.toString()));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  String _humanError(String raw) {
-    final s = raw.toLowerCase();
-    if (s.contains('already registered') || s.contains('already been')) {
-      return 'That email is already in use.';
-    }
-    if (s.contains('password')) return 'That password is too weak.';
-    if (s.contains('network')) return 'Network problem.';
-    return 'Sign-up failed. Try again.';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,98 +30,47 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Form(
-                  key: _formKey,
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: 40),
-                      Container(
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.auto_awesome,
-                          color: AppColors.purple200,
-                          size: 56,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      const _Logo(),
+                      const SizedBox(height: 18),
                       const Text(
-                        'Create account',
+                        'VideoSpot',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.white,
-                          fontSize: 32,
+                          fontSize: 38,
                           fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
                         ),
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Save unlimited YouTube audio and listen anywhere.',
+                        'Listen to YouTube in the background.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.lavenderWhite,
-                          fontSize: 14.5,
+                          fontSize: 15,
                         ),
                       ),
                       const SizedBox(height: 40),
-                      NeonTextField(
-                        label: 'Name',
-                        controller: _nameCtrl,
-                        prefixIcon: Icons.person_outline,
-                        validator: (v) =>
-                            (v ?? '').trim().isEmpty ? 'Required' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      NeonTextField(
-                        label: 'Email',
-                        controller: _emailCtrl,
-                        prefixIcon: Icons.alternate_email,
-                        keyboardType: TextInputType.emailAddress,
-                        validator: (v) {
-                          final s = (v ?? '').trim();
-                          if (s.isEmpty) return 'Required';
-                          if (!s.contains('@')) return 'Invalid email';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      NeonTextField(
-                        label: 'Password',
-                        controller: _passCtrl,
-                        prefixIcon: Icons.lock_outline,
-                        obscureText: true,
-                        validator: _validatePassword,
-                        onSubmitted: (_) => _submit(),
-                      ),
+                      // Google Sign-In as the registration method
+                      _loading
+                          ? const CircularProgressIndicator()
+                          : _buildGoogleButton(),
+                      const SizedBox(height: 24),
                       if (_error != null) ...[
                         const SizedBox(height: 12),
-                        MessageBanner(message: _error!),
+                        _ErrorBanner(message: _error!),
                       ],
-                      const SizedBox(height: 28),
-                      GradientButton(
-                        label: _loading ? 'Creating…' : 'Sign up',
-                        onPressed: _loading ? null : _submit,
-                        loading: _loading,
-                        icon: Icons.bolt_outlined,
-                      ),
                       const SizedBox(height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text(
-                            'Already have an account?',
-                            style: TextStyle(color: AppColors.textSecondary),
-                          ),
-                          GestureDetector(
-                            onTap: () => context.go('/login'),
-                            child: const Text(
-                              ' Sign in',
-                              style: TextStyle(
-                                color: AppColors.purple200,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
+                      _LinkRow(
+                        text: "Already have an account?",
+                        action: 'Sign in',
+                        onTap: () => context.go('/login'),
                       ),
                     ],
                   ),
@@ -183,6 +82,112 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       ),
     );
   }
+
+  Widget _buildGoogleButton() {
+    return GradientButton(
+      label: 'Continue with Google',
+      onPressed: _submitGoogle,
+      loading: _loading,
+    );
+  }
+
+  Future<void> _submitGoogle() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      // Launches Google in the browser; on success the deep link returns a
+      // session, the profile row is created on the fly, and the router
+      // navigates to the library.
+      await ref.read(currentUserProvider.notifier).signInWithGoogle();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error =
+          'Impossible to open Google sign-in. Check that the Google provider '
+          'is enabled in the Supabase dashboard (Authentication → Identity '
+          'Providers).');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 }
 
+class _Logo extends StatelessWidget {
+  const _Logo();
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 92,
+      height: 92,
+      decoration: BoxDecoration(
+        gradient: AppGradients.premium,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.purple500.withValues(alpha: 0.5),
+            blurRadius: 36,
+            spreadRadius: -8,
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: const Icon(Icons.play_arrow_rounded,
+          color: AppColors.pureBlack, size: 48),
+    );
+  }
+}
 
+class _ErrorBanner extends StatelessWidget {
+  final String message;
+  const _ErrorBanner({required this.message});
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border(left: BorderSide(color: Colors.red, width: 3)),
+      ),
+      child: Text(
+        message,
+        style: const TextStyle(color: Colors.red, fontSize: 12),
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({
+    required this.text,
+    required this.action,
+    required this.onTap,
+  });
+  final String text;
+  final String action;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          text,
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        GestureDetector(
+          onTap: onTap,
+          child: Text(
+            ' $action',
+            style: const TextStyle(
+              color: AppColors.purple200,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

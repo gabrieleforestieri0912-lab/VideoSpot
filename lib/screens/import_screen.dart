@@ -57,11 +57,11 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           .importUrl(url, isChannel: _isChannel);
       if (!mounted) return;
 
-      if (r.success) {
+      if (r['status'] == 'success') {
         FloatingBubble.show(
           context,
           _isChannel
-              ? 'Imported ${r.count} videos'
+              ? 'Imported ${r['count']} videos'
               : 'Video added to your library',
           Icons.check_circle_outline,
         );
@@ -70,13 +70,13 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         Future.delayed(const Duration(milliseconds: 600), () {
           if (mounted) context.pop();
         });
-      } else if (r.status == ImportStatus.queued) {
+      } else if (r['status'] == 'queued') {
         setState(() => _hint = 'Saved for retry (offline).');
       } else {
-        setState(() => _hint = r.message ?? 'Could not import this URL.');
+        setState(() => _hint = r['message'] ?? 'Could not import this URL.');
       }
     } catch (e) {
-      setState(() => _hint = 'Something went wrong: $e');
+      if (mounted) setState(() => _hint = 'Something went wrong: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -130,18 +130,20 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                 const _Header(),
                 const SizedBox(height: 28),
                 NeonTextField(
-                  label: 'YouTube URL',
-                  hintText: 'https://www.youtube.com/watch?v=...',
+                  label: 'URL',
+                  hintText: 'https://www.youtube.com/watch?v=... o similare',
                   controller: _urlCtrl,
                   prefixIcon: Icons.link,
                   keyboardType: TextInputType.url,
                   validator: (v) {
                     final s = (v ?? '').trim();
                     if (s.isEmpty) return 'Required';
-                    if (!_isChannel &&
-                        !s.contains('youtube.com') &&
-                        !s.contains('youtu.be')) {
-                      return 'Paste a valid YouTube video URL';
+                    // Accept YouTube, TikTok and Instagram URLs
+                    if (!s.contains('youtube.com') &&
+                        !s.contains('youtu.be') &&
+                        !s.contains('tiktok.com') &&
+                        !s.contains('instagram.com')) {
+                      return 'Paste a valid video URL (YouTube, TikTok o Instagram)';
                     }
                     return null;
                   },
@@ -190,7 +192,7 @@ class _Header extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        const Text(
           'Bring your\nYouTube in',
           style: TextStyle(
             color: AppColors.white,
@@ -226,23 +228,26 @@ class _ModeSwitch extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
-      child: SwitchListTile(
-        title: const Text(
-          'Import entire channel',
-          style: TextStyle(
-            color: AppColors.white,
-            fontWeight: FontWeight.w700,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          title: const Text(
+            'Import entire channel',
+            style: TextStyle(
+              color: AppColors.white,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        subtitle: Text(
-          'We pull the latest videos from the channel.',
-          style: TextStyle(
-            color: AppColors.lavenderWhite.withValues(alpha: 0.7),
-            fontSize: 12,
+          subtitle: Text(
+            'We pull the latest videos from the channel.',
+            style: TextStyle(
+              color: AppColors.lavenderWhite.withValues(alpha: 0.7),
+              fontSize: 12,
+            ),
           ),
+          value: isChannel,
+          onChanged: onChanged,
         ),
-        value: isChannel,
-        onChanged: onChanged,
       ),
     );
   }
@@ -283,7 +288,7 @@ class _Examples extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final links = const [
+    const links = [
       'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       'https://youtu.be/jNQXAC9IVRw',
       'https://www.youtube.com/@FlutterDev',

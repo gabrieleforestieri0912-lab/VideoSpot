@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/youtube_audio_handler.dart';
 
-/// Singleton instance of [YoutifyAudioHandler]. Provided by `main.dart`.
-final audioHandlerProvider = Provider<YoutifyAudioHandler>((ref) {
+/// Singleton instance of [VideoSpotAudioHandler]. Provided by `main.dart`.
+final audioHandlerProvider = Provider<VideoSpotAudioHandler>((ref) {
   throw UnimplementedError(
     'audioHandlerProvider must be overridden in ProviderScope.',
   );

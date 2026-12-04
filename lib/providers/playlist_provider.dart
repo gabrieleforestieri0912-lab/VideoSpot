@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/playlist.dart';
 import '../services/supabase_service.dart';
+import 'auth_provider.dart';
 import 'supabase_provider.dart';
 
 final playlistsProvider =
@@ -9,11 +10,16 @@ final playlistsProvider =
         PlaylistsController.new);
 
 class PlaylistsController extends AsyncNotifier<List<Playlist>> {
-  late final SupabaseService _supabase;
+  // Reassignable: `build()` re-runs when the user changes.
+  late SupabaseService _supabase;
 
   @override
   Future<List<Playlist>> build() async {
     _supabase = ref.watch(supabaseServiceProvider);
+    // Rebuild for the newly signed-in account instead of keeping the
+    // previous user's playlists cached in memory.
+    final user = await ref.watch(currentUserProvider.future);
+    if (user == null) return const [];
     return _supabase.fetchPlaylists();
   }
 
@@ -37,7 +43,7 @@ class PlaylistsController extends AsyncNotifier<List<Playlist>> {
       description: description,
       isPublic: isPublic,
     );
-    final list = [...(state.value ?? const []), created];
+    final list = <Playlist>[...(state.value ?? const []), created];
     state = AsyncValue.data(list);
     return created;
   }

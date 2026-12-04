@@ -6,14 +6,14 @@ import 'router/app_router.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 
-class YoutifyApp extends ConsumerStatefulWidget {
-  const YoutifyApp({super.key});
+class VideoSpotApp extends ConsumerStatefulWidget {
+  const VideoSpotApp({super.key});
 
   @override
-  ConsumerState<YoutifyApp> createState() => _YoutifyAppState();
+  ConsumerState<VideoSpotApp> createState() => _VideoSpotAppState();
 }
 
-class _YoutifyAppState extends ConsumerState<YoutifyApp> {
+class _VideoSpotAppState extends ConsumerState<VideoSpotApp> {
   @override
   void initState() {
     super.initState();
@@ -32,7 +32,7 @@ class _YoutifyAppState extends ConsumerState<YoutifyApp> {
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
-      title: 'Youtify',
+      title: 'VideoSpot',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       darkTheme: AppTheme.dark,

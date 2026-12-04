@@ -1,4 +1,4 @@
--- Youtify Database Schema (unified)
+-- VideoSpot Database Schema (unified)
 
 -- Users table (managed alongside Supabase Auth)
 CREATE TABLE users (
@@ -171,3 +171,5 @@ CREATE POLICY feedback_insert_policy ON feedback
 INSERT INTO subscription_plans (name, price, currency, interval, features) VALUES
   ('Free', 0, 'EUR', 'month', ARRAY['Save up to 10 videos', 'Background playback', 'Basic statistics']),
   ('Premium', 4.99, 'EUR', 'month', ARRAY['Unlimited video imports', 'Channel import (up to 500 videos)', 'High-quality audio (320kbps)', 'Offline downloads', 'Advanced statistics', 'Priority support', 'Sleep timer', 'Cross-device sync']);
+
+

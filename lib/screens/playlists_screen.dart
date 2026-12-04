@@ -123,8 +123,7 @@ class PlaylistsScreen extends ConsumerWidget {
                 sliver: SliverList.separated(
                   itemCount: playlists.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) =>
-                      _PlaylistItem(playlist: playlists[i]),
+                  itemBuilder: (_, i) => _PlaylistItem(playlist: playlists[i]),
                 ),
               ),
           ],
@@ -219,8 +218,7 @@ class _PlaylistItem extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmDelete(
-      BuildContext context, Playlist playlist) async {
+  Future<void> _confirmDelete(BuildContext context, Playlist playlist) async {
     final ref = ProviderScope.containerOf(context, listen: false);
     final ok = await showDialog<bool>(
       context: context,
@@ -255,17 +253,17 @@ class _Empty extends StatelessWidget {
   const _Empty();
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.queue_music_rounded,
             color: AppColors.purple300,
             size: 64,
           ),
-          const SizedBox(height: 18),
-          const Text(
+          SizedBox(height: 18),
+          Text(
             'No playlists yet',
             style: TextStyle(
               color: AppColors.white,
@@ -273,8 +271,8 @@ class _Empty extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
-          const Text(
+          SizedBox(height: 6),
+          Text(
             'Tap + to create your first playlist.',
             style: TextStyle(color: AppColors.textSecondary),
           ),

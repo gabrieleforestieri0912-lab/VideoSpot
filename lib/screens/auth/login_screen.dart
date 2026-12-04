@@ -5,10 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_gradients.dart';
-import '../../widgets/banner.dart';
 import '../../widgets/gradient_background.dart';
 import '../../widgets/gradient_button.dart';
-import '../../widgets/neon_text_field.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -18,51 +16,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
   bool _loading = false;
   String? _error;
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      await ref.read(currentUserProvider.notifier).signIn(
-            _emailCtrl.text.trim(),
-            _passCtrl.text,
-          );
-      if (mounted) context.go('/gallery');
-    } catch (e) {
-      setState(() => _error = _humanError(e.toString()));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  String _humanError(String raw) {
-    final s = raw.toLowerCase();
-    if (s.contains('invalid login') || s.contains('invalid credentials')) {
-      return 'Incorrect email or password.';
-    }
-    if (s.contains('email not confirmed')) {
-      return 'Confirm your email first (check your inbox).';
-    }
-    if (s.contains('network') || s.contains('socket')) {
-      return 'Network problem. Check your connection and try again.';
-    }
-    return 'Something went wrong. Try again.';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +30,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Form(
-                  key: _formKey,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -84,7 +38,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const _Logo(),
                       const SizedBox(height: 18),
                       const Text(
-                        'Youtify',
+                        'VideoSpot',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.white,
@@ -103,44 +57,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 40),
-                      NeonTextField(
-                        label: 'Email',
-                        controller: _emailCtrl,
-                        prefixIcon: Icons.alternate_email,
-                        keyboardType: TextInputType.emailAddress,
-                        validator: (v) {
-                          final s = (v ?? '').trim();
-                          if (s.isEmpty) return 'Required';
-                          if (!s.contains('@')) return 'Enter a valid email';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      NeonTextField(
-                        label: 'Password',
-                        controller: _passCtrl,
-                        prefixIcon: Icons.lock_outline,
-                        obscureText: true,
-                        validator: (v) =>
-                            (v ?? '').isEmpty ? 'Required' : null,
-                        onSubmitted: (_) => _submit(),
-                      ),
+                      // Google Sign-In button
+                      _loading
+                          ? const CircularProgressIndicator()
+                          : _buildGoogleButton(),
+                      const SizedBox(height: 24),
                       if (_error != null) ...[
                         const SizedBox(height: 12),
-                        MessageBanner(message: _error!),
+                        _ErrorBanner(message: _error!),
                       ],
-                      const SizedBox(height: 28),
-                      GradientButton(
-                        label: _loading ? 'Signing in…' : 'Sign in',
-                        onPressed: _loading ? null : _submit,
-                        loading: _loading,
-                        icon: Icons.login,
-                      ),
                       const SizedBox(height: 18),
                       _LinkRow(
-                        text: "Don't have an account?",
-                        action: 'Create one',
-                        onTap: () => context.go('/register'),
+                        text: "Already have an account?",
+                        action: 'Sign in with Google',
+                        onTap: () => context.go('/login'),
                       ),
                     ],
                   ),
@@ -151,6 +81,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildGoogleButton() {
+    return GradientButton(
+      label: 'Sign in with Google',
+      onPressed: _submitGoogle,
+      loading: _loading,
+    );
+  }
+
+  Future<void> _submitGoogle() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      // Launches Google in the browser; on success the deep link returns a
+      // session and the router navigates to the library on its own.
+      await ref.read(currentUserProvider.notifier).signInWithGoogle();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error =
+          'Impossible to open Google sign-in. Check that the Google provider '
+          'is enabled in the Supabase dashboard (Authentication → Identity '
+          'Providers).');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 }
 
@@ -175,6 +133,27 @@ class _Logo extends StatelessWidget {
       alignment: Alignment.center,
       child: const Icon(Icons.play_arrow_rounded,
           color: AppColors.pureBlack, size: 48),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  final String message;
+  const _ErrorBanner({required this.message});
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border(left: BorderSide(color: Colors.red, width: 3)),
+      ),
+      child: Text(
+        message,
+        style: const TextStyle(color: Colors.red, fontSize: 12),
+        textAlign: TextAlign.center,
+      ),
     );
   }
 }

@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -61,14 +58,12 @@ class StripeService {
   /// Call this after returning from checkout (e.g. on app resume).
   Future<bool> checkSubscriptionStatus(String userId) async {
     try {
-      final {data, error} = await _supabase
+      final row = await _supabase
           .from('users')
           .select('subscription_type')
           .eq('id', userId)
           .single();
-
-      if (error != null) return false;
-      return data['subscription_type'] == 'premium';
+      return row['subscription_type'] == 'premium';
     } catch (_) {
       return false;
     }

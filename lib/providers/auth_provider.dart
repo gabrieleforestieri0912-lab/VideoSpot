@@ -13,6 +13,10 @@ final currentUserProvider =
 class CurrentUserController extends AsyncNotifier<AppUser?> {
   @override
   Future<AppUser?> build() async {
+    // Rebuild whenever Supabase auth changes (sign-in, sign-out, or the
+    // OAuth deep link coming back from Google) so the router can redirect.
+    ref.watch(authStateProvider);
+
     final supabase = ref.watch(supabaseServiceProvider);
     final session = await supabase.currentSession();
     if (session == null) return null;
@@ -31,48 +35,21 @@ class CurrentUserController extends AsyncNotifier<AppUser?> {
     return supabase.fetchUserProfile(session.user.id);
   }
 
-  Future<void> signIn(String email, String password) async {
-    try {
-      final supabase = ref.read(supabaseServiceProvider);
-      await supabase.signIn(email, password);
-      // ref.invalidateSelf() triggers a rebuild that emits ONE loading->data
-      // transition. Don't double-set state here.
-      ref.invalidateSelf();
-      await future;
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-      rethrow;
+  /// Starts Google sign-in.
+  ///
+  /// This only launches the browser; the session arrives asynchronously via
+  /// the `com.videospot.app://login-callback` deep link, which rebuilds this
+  /// provider through [authStateProvider] and lets the router move the user
+  /// to the library.
+  Future<void> signInWithGoogle() async {
+    final supabase = ref.read(supabaseServiceProvider);
+    final launched = await supabase.signInWithGoogle();
+    if (!launched) {
+      throw Exception('Could not open the Google sign-in page.');
     }
   }
 
-  Future<void> register({
-    required String name,
-    required String email,
-    required String password,
-  }) async {
-    try {
-      final supabase = ref.read(supabaseServiceProvider);
-      final res = await supabase.signUp(
-        email: email,
-        password: password,
-        name: name,
-      );
-      final authUser = res.user;
-      if (authUser != null) {
-        await supabase.ensureUserProfile(
-          id: authUser.id,
-          email: authUser.email ?? email,
-          name: name,
-        );
-      }
-      ref.invalidateSelf();
-      await future;
-    } catch (e, st) {
-      state = AsyncValue.error(e, st);
-      rethrow;
-    }
-  }
-
+  /// Sign out the current user.
   Future<void> signOut() async {
     await ref.read(supabaseServiceProvider).signOut();
     ref.invalidateSelf();

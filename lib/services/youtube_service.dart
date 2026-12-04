@@ -46,16 +46,13 @@ class YouTubeService {
   /// `youtube.com/channel/...` are returned as the raw segment — the caller
   /// then decides what to do with them.
   static String? extractChannelIdentifier(String url) {
-    final m = RegExp(r'youtube\.com/channel/([A-Za-z0-9_-]+)')
-        .firstMatch(url);
+    final m = RegExp(r'youtube\.com/channel/([A-Za-z0-9_-]+)').firstMatch(url);
     if (m != null) return m.group(1);
     final handle = RegExp(r'youtube\.com/@([A-Za-z0-9._-]+)').firstMatch(url);
     if (handle != null) return '@${handle.group(1)}';
-    final custom =
-        RegExp(r'youtube\.com/c/([A-Za-z0-9._-]+)').firstMatch(url);
+    final custom = RegExp(r'youtube\.com/c/([A-Za-z0-9._-]+)').firstMatch(url);
     if (custom != null) return '@${custom.group(1)}';
-    final user =
-        RegExp(r'youtube\.com/user/([A-Za-z0-9._-]+)').firstMatch(url);
+    final user = RegExp(r'youtube\.com/user/([A-Za-z0-9._-]+)').firstMatch(url);
     if (user != null) return '@${user.group(1)}';
     return null;
   }
@@ -64,7 +61,8 @@ class YouTubeService {
   /// Never throws — returns a fallback metadata when fields are unavailable.
   Future<VideoMetadata> fetchVideoMetadata(String youtubeId) async {
     final id = yt.VideoId(youtubeId);
-    final v = await _yt.videos.get(id);
+    // A hung DNS/socket would otherwise keep the import spinner forever.
+    final v = await _yt.videos.get(id).timeout(const Duration(seconds: 25));
     final dyn = v as dynamic;
 
     String channelName = 'Unknown channel';

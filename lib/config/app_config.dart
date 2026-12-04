@@ -30,21 +30,14 @@ class AppConfig {
   static String get stripePublishableKey =>
       dotenv.env['STRIPE_PUBLISHABLE_KEY'] ?? '';
 
-  static String get stripeSecretKey {
-    final key = dotenv.env['STRIPE_SECRET_KEY'] ?? '';
-    if (key.isEmpty) {
-      throw StateError('STRIPE_SECRET_KEY is missing from .env.');
-    }
-    return key;
-  }
+  // NOTE: the Stripe secret key and webhook secret deliberately do NOT live
+  // here. They are only used by the Supabase Edge Functions (server side).
+  // Reading them in the Flutter app would bundle them into the APK/IPA.
 
-  static String get stripeWebhookSecret =>
-      dotenv.env['STRIPE_WEBHOOK_SECRET'] ?? '';
-
-  static const String appName = 'Youtify';
-  static const String supportEmail = 'support@youtify.app';
+  static const String appName = 'VideoSpot';
+  static const String supportEmail = 'support@videospot.app';
 
   /// Notification channel used for background playback on Android.
-  static const String audioChannelId = 'com.youtify.app.channel.audio';
-  static const String audioChannelName = 'Youtify Playback';
+  static const String audioChannelId = 'com.videospot.app.channel.audio';
+  static const String audioChannelName = 'VideoSpot Playback';
 }
