@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Videospot — Ascolta YouTube con lo schermo spento</title>
+<meta name="description" content="Videospot trasforma i video YouTube in audio che continua in background, con controlli sulla schermata di blocco. Libreria personale, playlist e accesso con Google.">
+<style>
+  :root{
+    --bg:#08080c;
+    --bg-2:#0d0d14;
+    --card:#12121b;
+    --line:#1e1e2c;
+    --violet:#8b5cf6;
+    --violet-2:#a78bfa;
+    --text:#f1f1f6;
+    --muted:#9a9ab0;
+    --dim:#6d6d82;
+    --r:14px;
+    --edge:clamp(20px, 5vw, 80px);
+    --maxw:1200px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    line-height:1.6;-webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  a{color:inherit}
+  img{display:block;max-width:100%}
+
+  .edge{width:100%;max-width:var(--maxw);margin:0 auto;padding-left:var(--edge);padding-right:var(--edge)}
+
+  /* ---------- reveal on scroll ---------- */
+  .rv{opacity:0;transform:translateY(18px);transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
+  .rv.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}}
+
+  /* ---------- nav ---------- */
+  header.nav{
+    position:sticky;top:0;z-index:50;
+    background:rgba(8,8,12,.82);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.01em;text-decoration:none}
+  .brand .dot{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--violet),#6d28d9);display:grid;place-items:center;font-size:12px;color:#fff}
+  .nav-links{display:flex;gap:26px;align-items:center}
+  .nav-links a{font-size:14.5px;color:var(--muted);text-decoration:none;position:relative;padding:4px 0}
+  .nav-links a::after{content:"";position:absolute;left:0;bottom:0;height:1.5px;width:0;background:var(--violet-2);transition:width .25s ease}
+  .nav-links a:hover{color:var(--text)}
+  .nav-links a:hover::after{width:100%}
+  .nav-cta{background:var(--violet);color:#fff !important;padding:9px 18px;border-radius:10px;font-weight:700;font-size:14.5px;text-decoration:none;transition:transform .15s ease,background .15s ease}
+  .nav-cta:hover{background:#7c4ef0;transform:translateY(-1px)}
+  .nav-cta:active{transform:translateY(0) scale(.98)}
+  @media(max-width:720px){.nav-links a:not(.nav-cta){display:none}}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;
+    min-height:calc(100svh - 64px);
+    display:flex;align-items:center;
+    overflow:hidden;
+    background:
+      radial-gradient(1000px 520px at 78% 18%, rgba(139,92,246,.20), transparent 62%),
+      radial-gradient(760px 420px at 12% 88%, rgba(109,40,217,.14), transparent 60%),
+      var(--bg);
+    border-bottom:1px solid var(--line);
+  }
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(32px,5vw,72px);align-items:center;padding-top:56px;padding-bottom:56px}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--violet-2);background:rgba(139,92,246,.12);
+    border:1px solid rgba(139,92,246,.35);border-radius:999px;padding:6px 14px;
+  }
+  .eyebrow .pulse{width:7px;height:7px;border-radius:50%;background:var(--violet-2);animation:pulse 2.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+  h1{
+    font-size:clamp(40px,5.6vw,72px);line-height:1.04;letter-spacing:-.03em;
+    font-weight:850;margin:22px 0 18px;
+  }
+  h1 .grad{background:linear-gradient(100deg,#c4b5fd 10%,var(--violet) 60%,#7c3aed);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{font-size:clamp(16.5px,1.4vw,19.5px);color:var(--muted);max-width:56ch}
+  .cta-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:32px}
+  .btn{
+    display:inline-flex;align-items:center;gap:10px;
+    padding:15px 26px;border-radius:12px;font-weight:750;font-size:16px;
+    text-decoration:none;transition:transform .15s ease,background .15s ease,box-shadow .2s ease;
+    cursor:pointer;border:1px solid transparent;
+  }
+  .btn-primary{background:var(--violet);color:#fff;box-shadow:0 8px 30px -12px rgba(139,92,246,.8)}
+  .btn-primary:hover{background:#7c4ef0;transform:translateY(-2px);box-shadow:0 14px 36px -12px rgba(139,92,246,.9)}
+  .btn-primary:active{transform:translateY(0) scale(.985)}
+  .btn-ghost{border-color:#2a2a3d;color:var(--text);background:rgba(255,255,255,.02)}
+  .btn-ghost:hover{border-color:var(--violet);color:var(--violet-2);transform:translateY(-2px)}
+  .btn-ghost:active{transform:translateY(0) scale(.985)}
+  .cta-note{margin-top:14px;font-size:13.5px;color:var(--dim)}
+  .hero-meta{display:flex;gap:22px;margin-top:34px;flex-wrap:wrap}
+  .hero-meta div{font-size:13.5px;color:var(--muted)}
+  .hero-meta b{display:block;font-size:21px;color:var(--text);letter-spacing:-.02em}
+
+  /* phone frame */
+  .phone{
+    position:relative;margin:0 auto;
+    width:min(330px,78vw);
+    aspect-ratio:1080/2219;
+    border-radius:44px;
+    background:#000;
+    border:1px solid #2b2b3d;
+    padding:10px;
+    box-shadow:0 40px 90px -30px rgba(0,0,0,.9), 0 0 0 6px rgba(255,255,255,.02), 0 0 80px -30px rgba(139,92,246,.5);
+  }
+  .phone::before{
+    content:"";position:absolute;top:14px;left:50%;transform:translateX(-50%);
+    width:64px;height:6px;border-radius:999px;background:rgba(255,255,255,.10);z-index:3;
+  }
+  .phone .shot{
+    width:100%;height:100%;object-fit:cover;object-position:top;
+    border-radius:35px;background:#111;
+  }
+  .phone-float{animation:float 7s ease-in-out infinite}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+  @media (prefers-reduced-motion:reduce){.phone-float{animation:none}}
+
+  @media(max-width:900px){
+    .hero-grid{grid-template-columns:1fr;text-align:left}
+    .hero{min-height:auto}
+    .phone{margin-top:10px}
+  }
+
+  /* ---------- sections ---------- */
+  section.block{padding:clamp(72px,10vh,120px) 0;border-bottom:1px solid var(--line)}
+  section.block:nth-of-type(even){background:var(--bg-2)}
+  .sec-head{max-width:760px}
+  .kicker{font-size:13px;font-weight:750;letter-spacing:.16em;text-transform:uppercase;color:var(--violet-2)}
+  h2{font-size:clamp(28px,3.4vw,44px);line-height:1.12;letter-spacing:-.025em;margin:12px 0 14px;font-weight:820}
+  .sec-head p{color:var(--muted);font-size:17px;max-width:62ch}
+
+  /* features: alternating rows */
+  .feature{
+    display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,6vw,80px);
+    align-items:center;padding:clamp(40px,7vh,72px) 0;
+  }
+  .feature + .feature{border-top:1px solid var(--line)}
+  .feature.flip .f-media{order:-1}
+  .f-num{font-size:13px;font-weight:800;color:var(--violet);letter-spacing:.14em}
+  .feature h3{font-size:clamp(23px,2.4vw,32px);letter-spacing:-.02em;margin:10px 0 12px;line-height:1.18}
+  .feature p{color:var(--muted);font-size:16.5px;max-width:52ch}
+  .f-list{list-style:none;margin-top:18px;display:grid;gap:10px}
+  .f-list li{display:flex;gap:11px;color:var(--muted);font-size:15.5px;align-items:flex-start}
+  .f-list li::before{content:"";flex:0 0 auto;width:18px;height:18px;margin-top:4px;border-radius:6px;background:rgba(139,92,246,.18);border:1px solid rgba(139,92,246,.55);
+    background-image:linear-gradient(135deg,transparent 45%,var(--violet-2) 45%,var(--violet-2) 60%,transparent 60%);}
+  .f-media .phone{width:min(300px,72vw)}
+  @media(max-width:900px){
+    .feature{grid-template-columns:1fr;gap:28px}
+    .feature.flip .f-media{order:0}
+  }
+
+  /* steps */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
+  .step{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:26px 24px;transition:transform .2s ease,border-color .2s ease;
+  }
+  .step:hover{transform:translateY(-3px);border-color:#34344c}
+  .step .n{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+    background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.5);color:var(--violet-2);font-weight:800;font-size:15px;margin-bottom:16px}
+  .step h4{font-size:18px;letter-spacing:-.01em;margin-bottom:8px}
+  .step p{color:var(--muted);font-size:15px}
+  @media(max-width:820px){.steps{grid-template-columns:1fr}}
+
+  /* screens strip */
+  .strip{display:flex;gap:clamp(14px,3vw,34px);justify-content:center;flex-wrap:wrap;margin-top:48px}
+  .strip .phone{width:min(250px,64vw);margin:0}
+  .strip .phone:hover{transform:translateY(-6px);border-color:#34344c}
+  .strip .phone{transition:transform .25s ease,border-color .25s ease}
+
+  /* download cta band */
+  .band{
+    background:
+      radial-gradient(700px 320px at 20% 0%, rgba(139,92,246,.22), transparent 65%),
+      var(--bg-2);
+    border-bottom:1px solid var(--line);
+    padding:clamp(72px,12vh,130px) 0;text-align:center;
+  }
+  .band h2{max-width:20ch;margin:12px auto 16px}
+  .band p{color:var(--muted);max-width:56ch;margin:0 auto;font-size:17px}
+  .band .cta-row{justify-content:center}
+
+  /* faq */
+  .faq{display:grid;gap:12px;margin-top:40px;max-width:840px}
+  details{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:18px 22px;transition:border-color .2s ease;
+  }
+  details[open]{border-color:#34344c}
+  summary{cursor:pointer;font-weight:700;font-size:16.5px;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";color:var(--violet-2);font-size:22px;font-weight:400;transition:transform .2s ease;line-height:1}
+  details[open] summary::after{transform:rotate(45deg)}
+  details p{color:var(--muted);font-size:15.5px;margin-top:12px}
+  details a{color:var(--violet-2)}
+
+  /* footer */
+  footer{padding:44px 0 60px;background:var(--bg)}
+  .foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:center}
+  .foot .brand{font-size:16px}
+  .foot-links{display:flex;gap:22px;flex-wrap:wrap}
+  .foot-links a{color:var(--muted);font-size:14.5px;text-decoration:none}
+  .foot-links a:hover{color:var(--violet-2)}
+  .disclaimer{margin-top:26px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13px;display:grid;gap:6px}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="edge nav-inner">
+    <a class="brand" href="#top"><span class="dot">▶</span>Videospot</a>
+    <nav class="nav-links">
+      <a href="#funzioni">Funzioni</a>
+      <a href="#come">Come funziona</a>
+      <a href="#faq">Domande</a>
+      <a class="nav-cta" href="#scarica">Scarica</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ================= HERO ================= -->
+<section class="hero" id="top">
+  <div class="edge hero-grid">
+    <div>
+      <span class="eyebrow rv"><span class="pulse"></span>App Android</span>
+      <h1 class="rv">Ascolta YouTube <span class="grad">con lo schermo spento.</span></h1>
+      <p class="lede rv">Videospot trasforma i video YouTube in audio che continua in background: notifica con controlli di riproduzione, schermata di blocco, libreria personale e playlist. Incolla un link e ascolta.</p>
+      <div class="cta-row rv">
+        <a class="btn btn-primary" href="#scarica">⬇ Scarica Videospot</a>
+        <a class="btn btn-ghost" href="#funzioni">Scopri le funzioni</a>
+      </div>
+      <p class="cta-note rv">APK gratuito · Android 8+ · accesso con Google, niente password</p>
+      <div class="hero-meta rv">
+        <div><b>3</b>piattaforme da un link</div>
+        <div><b>Background</b>audio anche a schermo spento</div>
+        <div><b>0</b>password da ricordare</div>
+      </div>
+    </div>
+    <div class="rv">
+      <div class="phone phone-float">
+        <img class="shot" src="assets/shot-welcome.png" alt="Schermata iniziale di Videospot" width="1080" height="2219" fetchpriority="high">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FEATURES ================= -->
+<section class="block" id="funzioni">
+  <div class="edge">
+    <div class="sec-head rv">
+      <span class="kicker">Funzioni</span>
+      <h2>Fatto per l'ascolto, non per lo streaming video</h2>
+      <p>Apri un video, passa all'audio e lascia che sia Videospot a occuparsi del resto — anche con lo schermo spento e l'auricolare in orecchio.</p>
+    </div>
+
+    <div class="feature rv">
+      <div class="f-text">
+        <span class="f-num">01 — BACKGROUND</span>
+        <h3>L'audio continua, lo schermo si spegne</h3>
+        <p>La riproduzione passa a un servizio audio Android: continua con lo schermo spento, con l'app in secondo piano o while dovresti essere su un'altra attività.</p>
+        <ul class="f-list">
+          <li>Controlli play / pausa / avanti / indietro dalla notifica</li>
+          <li>Controlli su schermata di blocco e auricolari</li>
+          <li>Ripartenza automatica da dove ti eri fermato</li>
+        </ul>
+      </div>
+      <div class="f-media">
+        <div class="phone"><img class="shot" src="assets/shot-login.png" alt="Schermata di accesso di Videospot con Google" width="1080" height="2219" loading="lazy"></div>
+      </div>
+    </div>
+
+    <div class="feature flip rv">
+      <div class="f-text">
+        <span class="f-num">02 — IMPORT</span>
+        <h3>Un link, tre piattaforme</h3>
+        <p>Copia il link del video di YouTube, TikTok o Instagram e incollalo nell'app: Videospot lo riconosce e lo aggiunge alla tua libreria, pronto per l'ascolto.</p>
+        <ul class="f-list">
+          <li>YouTube (canali, playlist e singoli video)</li>
+          <li>TikTok e Instagram</li>
+          <li>Importazione in coda, anche più link insieme</li>
+        </ul>
+      </div>
+      <div class="f-media">
+        <div class="phone"><img class="shot" src="assets/shot-welcome.png" alt="Importazione di un link in Videospot" width="1080" height="2219" loading="lazy"></div>
+      </div>
+    </div>
+
+    <div class="feature rv">
+      <div class="f-text">
+        <span class="f-num">03 — LIBRERIA</span>
+        <h3>La tua libreria, sincronizzata</h3>
+        <p>Video salvati, playlist, posizioni di ascolto e velocità preferita restano al tuo account Google: cambia telefono e ritrovi tutto, senza esportare niente.</p>
+        <ul class="f-list">
+          <li>Playlist personali con riordino</li>
+          <li>Progresso di ascolto salvato per ogni video</li>
+          <li>Accesso con Google: nessuna password da ricordare</li>
+        </ul>
+      </div>
+      <div class="f-media">
+        <div class="phone"><img class="shot" src="assets/shot-register.png" alt="Accesso all'account con Google" width="1080" height="2219" loading="lazy"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HOW IT WORKS ================= -->
+<section class="block" id="come">
+  <div class="edge">
+    <div class="sec-head rv">
+      <span class="kicker">Come funziona</span>
+      <h2>Tre passi dall'ascolto</h2>
+      <p>Nessuna configurazione, nessun account da compilare: scarichi, accedi con Google e incolli il tuo primo link.</p>
+    </div>
+    <div class="steps">
+      <div class="step rv">
+        <div class="n">1</div>
+        <h4>Scarica e accedi</h4>
+        <p>Installa l'APK e accedi con il tuo account Google. Nessuna password, nessuna email da confermare.</p>
+      </div>
+      <div class="step rv">
+        <div class="n">2</div>
+        <h4>Incolla il link</h4>
+        <p>Copia il link di un video YouTube, TikTok o Instagram e incollalo nella schermata di importazione.</p>
+      </div>
+      <div class="step rv">
+        <div class="n">3</div>
+        <h4>Spendi lo schermo</h4>
+        <p>Premi play e spegni il telefono: l'audio continua, con i controlli nella notifica e sulla lockscreen.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SCREENS ================= -->
+<section class="block">
+  <div class="edge">
+    <div class="sec-head rv">
+      <span class="kicker">L'app</span>
+      <h2>Nera, semplice, senza distrazioni</h2>
+      <p>Interfaccia scura, un solo obiettivo: farti arrivare all'ascolto il prima possibile.</p>
+    </div>
+    <div class="strip">
+      <div class="phone rv"><img class="shot" src="assets/shot-welcome.png" alt="Schermata di benvenuto" width="1080" height="2219" loading="lazy"></div>
+      <div class="phone rv"><img class="shot" src="assets/shot-login.png" alt="Accesso con Google" width="1080" height="2219" loading="lazy"></div>
+      <div class="phone rv"><img class="shot" src="assets/shot-register.png" alt="Creazione account con Google" width="1080" height="2219" loading="lazy"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DOWNLOAD BAND ================= -->
+<section class="band" id="scarica">
+  <div class="edge">
+    <span class="kicker rv">Gratis per Android</span>
+    <h2 class="rv">Il prossimo video lo ascolti, non lo guardi</h2>
+    <p class="rv">Scarica Videospot, accedi con Google e prova un ascolto in background. La privacy policy e i termini sono sempre a disposizione.</p>
+    <div class="cta-row rv">
+      <a class="btn btn-primary" href="https://github.com/gabrieleforestieri0912-lab/VideoSpot/releases/latest/download/videospot.apk">⬇ Scarica l'APK</a>
+      <a class="btn btn-ghost" href="privacy.html">Privacy Policy</a>
+    </div>
+    <p class="cta-note rv" style="text-align:center">Android 8.0 o superiore · file APK · installa autorizzando le origini sconosciute</p>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section class="block" id="faq">
+  <div class="edge">
+    <div class="sec-head rv">
+      <span class="kicker">Domande frequenti</span>
+      <h2>Le risposte brevi</h2>
+    </div>
+    <div class="faq">
+      <details class="rv">
+        <summary>Come si installa un APK?</summary>
+        <p>Scarica il file, aprilo e quando Android ti chiede di autorizzare l'installazione da origini sconosciute per il gestore file, concedi il permesso e conferma. L'app non richiede permessi particolari oltre a quelli per l'audio in background.</p>
+      </details>
+      <details class="rv">
+        <summary>Perché serve l'accesso con Google?</summary>
+        <p>Per sincronizzare libreria e playlist tra dispositivi senza ricordare altre password. Non raccogliamo altro se non email, nome e immagine del profilo — come descritto nella <a href="privacy.html">Privacy Policy</a>.</p>
+      </details>
+      <details class="rv">
+        <summary>Videospot scarica o copia i video?</summary>
+        <p>No. I contenuti vengono riprodotti dalle piattaforme originali; Videospot gestisce solo l'audio in background e i tuoi dati personali (libreria, playlist, progressi). Restano valide le condizioni di YouTube, TikTok e Instagram.</p>
+      </details>
+      <details class="rv">
+        <summary>Funziona con lo schermo spento?</summary>
+        <p>Sì, ed è il motivo per cui esiste l'app: la riproduzione è gestita da un servizio audio Android, quindi continua con lo schermo spento, l'app in secondo piano e i controlli sulla notifica o la schermata di blocco.</p>
+      </details>
+      <details class="rv">
+        <summary>Quanto costa?</summary>
+        <p>L'app è gratuita. Funzioni future a pagamento, se presenti, saranno indicate chiaramente in-app e gestite da Stripe: non salviamo dati della carta.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="edge">
+    <div class="foot">
+      <a class="brand" href="#top"><span class="dot">▶</span>Videospot</a>
+      <nav class="foot-links">
+        <a href="#funzioni">Funzioni</a>
+        <a href="#come">Come funziona</a>
+        <a href="#scarica">Scarica</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Termini di Servizio</a>
+        <a href="https://github.com/gabrieleforestieri0912-lab">Contatti</a>
+      </nav>
+    </div>
+    <div class="disclaimer">
+      <span>© 2026 Videospot. Videospot è un'app indipendente e non è affiliata, approvata o sponsorizzata da Google LLC o YouTube.</span>
+      <span>I marchi citati (YouTube, TikTok, Instagram, Google) appartengono ai rispettivi proprietari.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // staggered reveal
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach((e,i)=>{
+      if(e.isIntersecting){
+        e.target.style.transitionDelay = (Math.min(i,4)*70)+'ms';
+        e.target.classList.add('in');
+        io.unobserve(e.target);
+      }
+    });
+  },{threshold:.14,rootMargin:'0px 0px -6% 0px'});
+  document.querySelectorAll('.rv').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>
